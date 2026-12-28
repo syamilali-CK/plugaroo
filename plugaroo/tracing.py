@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -101,9 +100,8 @@ def span(kind: str, name: str, *, agent: str, conversation_id: str, input: str =
 TEXT_COLUMNS = ["input", "output", "error"]  # customer text: masked and encrypted
 
 
-def _connect() -> sqlite3.Connection:
-    db = connect(db_path())
-    db.row_factory = sqlite3.Row
+def _connect():
+    db = connect(db_path(), rows=True)
     db.execute(
         "CREATE TABLE IF NOT EXISTS spans (id TEXT PRIMARY KEY, trace_id TEXT, parent_id TEXT, kind TEXT, "
         "name TEXT, agent TEXT, conversation_id TEXT, input TEXT, output TEXT, error TEXT, input_tokens INTEGER, "
@@ -133,7 +131,7 @@ def _protect(text: str) -> str:
     return privacy.seal(privacy.mask_cards(text)[:MAX_TEXT])  # shortened before encrypting
 
 
-def _open(row: sqlite3.Row) -> dict:
+def _open(row) -> dict:
     span = dict(row)
     for column in TEXT_COLUMNS:
         span[column] = privacy.unseal(span[column])
@@ -165,7 +163,7 @@ def recent_traces(limit: int = 20, conversation_id: str | None = None) -> list[d
     """The first step of each trace, newest first, with the trace's totals."""
     sql = (
         "SELECT root.*, t.model_calls, t.in_tokens, t.read_tokens, t.write_tokens, t.out_tokens FROM spans root "
-        "JOIN (SELECT trace_id, SUM(kind = 'model') AS model_calls, SUM(input_tokens) AS in_tokens, "
+        "JOIN (SELECT trace_id, SUM(CASE WHEN kind = 'model' THEN 1 ELSE 0 END) AS model_calls, SUM(input_tokens) AS in_tokens, "
         "SUM(cache_read_tokens) AS read_tokens, SUM(cache_write_tokens) AS write_tokens, "
         "SUM(output_tokens) AS out_tokens FROM spans GROUP BY trace_id) t ON t.trace_id = root.trace_id "
         "WHERE root.parent_id IS NULL" + (" AND root.conversation_id = ?" if conversation_id else "")

@@ -7,7 +7,7 @@ Read this before changing anything. It's for people and coding assistants alike.
 
 A lightweight framework for building teams of AI agents (`plugaroo/`), plus an example project
 built with it (`examples/support-team/`: its agents in `agents/`, the outside systems their tools
-use in `connectors/`). One server, SQLite, no web server.
+use in `connectors/`). SQLite on one server, or Postgres for several; no web server.
 
 - Building or changing **agents**: [docs/building-agents.md](docs/building-agents.md)
 - Changing the **framework**: [docs/changing-the-framework.md](docs/changing-the-framework.md)

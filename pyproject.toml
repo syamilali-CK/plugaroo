@@ -26,6 +26,7 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=2.4"]  # tools from MCP servers (plugaroo/mcp.py)
 otel = ["opentelemetry-sdk>=1.46", "opentelemetry-exporter-otlp-proto-http>=1.46"]  # traces to Langfuse etc.
+postgres = ["psycopg[binary,pool]>=3.2"]  # one Postgres database for several servers (AGENT_DATABASE_URL)
 
 [project.scripts]
 plugaroo = "plugaroo.cli:main"

@@ -23,7 +23,6 @@ import base64
 import io
 import logging
 import mimetypes
-import sqlite3
 import threading
 from contextlib import closing
 from dataclasses import dataclass
@@ -81,9 +80,8 @@ class File:
 
 # --- Storage -------------------------------------------------------------------------------------
 
-def _connect() -> sqlite3.Connection:
-    db = connect(db_path())
-    db.row_factory = sqlite3.Row
+def _connect():
+    db = connect(db_path(), rows=True)
     db.execute(
         "CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, conversation_id TEXT, name TEXT, media_type TEXT, "
         "kind TEXT, size INTEGER, data TEXT, text TEXT, created_at TEXT)"

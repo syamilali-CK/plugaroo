@@ -20,14 +20,13 @@ from __future__ import annotations
 
 import getpass
 import json
-import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
 from . import privacy, tracing
-from .db import connect, data_dir, reseal
+from .db import connect, data_dir, reseal, using_postgres
 from .history import History, HistoryStore
 from .tools import Tool
 
@@ -41,9 +40,8 @@ MASKED_COLUMNS = ["note", "result"]  # input is only encrypted: see above
 DECIDED = ("done", "failed", "rejected")  # final states; "pending" and "running" come before
 
 
-def _connect() -> sqlite3.Connection:
-    db = connect(db_path())
-    db.row_factory = sqlite3.Row
+def _connect():
+    db = connect(db_path(), rows=True)
     db.execute(
         "CREATE TABLE IF NOT EXISTS approvals (number INTEGER PRIMARY KEY, conversation_id TEXT, agent TEXT, "
         "tool TEXT, module TEXT, input TEXT, status TEXT, decided_by TEXT, note TEXT, result TEXT, "
@@ -57,7 +55,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _open(row: sqlite3.Row) -> dict:
+def _open(row) -> dict:
     return {**dict(row), **{c: privacy.unseal(row[c]) for c in TEXT_COLUMNS}}
 
 
@@ -160,7 +158,7 @@ def _run(entry: dict, store: HistoryStore | None) -> tuple[str, str]:
 def news(conversation_id: str, told: list[int]) -> tuple[str | None, list[int]]:
     """A note on requests in this conversation decided since `told`, for the agent's next turn.
     Returns (note or None, the numbers it covers)."""
-    if not db_path().exists():  # nothing was ever sent for approval
+    if not using_postgres() and not db_path().exists():  # nothing was ever sent for approval
         return None, []
     rows = [r for r in list_approvals(conversation_id=conversation_id)
             if r["status"] in DECIDED and r["number"] not in told]

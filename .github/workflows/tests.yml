@@ -20,3 +20,25 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[mcp,otel]"
       - run: python -m unittest discover -s tests
+
+  postgres:
+    # The whole suite again, with every store in a real Postgres database.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: plugaroo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AGENT_DATABASE_URL: postgresql://postgres:test@localhost:5432/plugaroo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[mcp,otel,postgres]"
+      - run: python -m unittest discover -s tests

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import secrets
-import sqlite3
 import threading
 import weakref
 from collections.abc import Iterator
@@ -20,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import privacy
-from .db import connect
+from .db import connect, give_back_lease, insert_order, take_lease, using_postgres
 
 
 @dataclass
@@ -108,16 +107,33 @@ def _without_thinking(messages: list[dict]) -> list[dict]:
 # --- One turn at a time per conversation ---------------------------------------------------------
 
 class _Lock:
-    __slots__ = ("lock", "__weakref__")
+    """Taken while a turn runs. Within this process: a thread lock. With Postgres, also a lease in
+    the database, so another server waits too."""
 
-    def __init__(self):
-        self.lock = threading.RLock()
+    __slots__ = ("lock", "key", "depth", "token", "__weakref__")
+
+    def __init__(self, key: str):
+        self.lock, self.key, self.depth, self.token = threading.RLock(), key, 0, None
 
     def __enter__(self):
         self.lock.acquire()
+        self.depth += 1
+        if self.depth == 1 and using_postgres():
+            try:
+                self.token = take_lease(self.key)
+            except BaseException:
+                self.depth -= 1
+                self.lock.release()
+                raise
 
     def __exit__(self, *_):
-        self.lock.release()
+        try:
+            self.depth -= 1
+            if self.depth == 0 and self.token:
+                token, self.token = self.token, None
+                give_back_lease(self.key, token)
+        finally:
+            self.lock.release()
 
 
 _locks: weakref.WeakValueDictionary[tuple[str, str], _Lock] = weakref.WeakValueDictionary()
@@ -125,12 +141,12 @@ _locks_guard = threading.Lock()
 
 
 def conversation_lock(id: str, agent: str) -> _Lock:
-    """Held while an agent works on a conversation, so two messages in the same chat take turns
-    (within this process). Forgotten once nobody holds it."""
+    """Held while an agent works on a conversation, so two messages in the same chat take turns:
+    within this process, and with Postgres across servers too. Forgotten once nobody holds it."""
     with _locks_guard:
         lock = _locks.get((id, agent))
         if lock is None:
-            lock = _locks[(id, agent)] = _Lock()
+            lock = _locks[(id, agent)] = _Lock(f"{id}\x1f{agent}")
         return lock
 
 
@@ -142,14 +158,18 @@ class SaveConflict(RuntimeError):
 class HistoryStore:
     def __init__(self, path: str | Path):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if not using_postgres():
+            self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db, db:
-            columns = [row[1] for row in db.execute("PRAGMA table_info(conversations)")]
+            # Older SQLite files are upgraded in place; a Postgres database starts with every column.
+            columns = [] if using_postgres() else [row[1] for row in db.execute("PRAGMA table_info(conversations)")]
             if columns and "meta" not in columns:  # saved before specialists had memory
                 db.execute("ALTER TABLE conversations RENAME TO conversations_old")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS conversations (id TEXT, agent TEXT, system TEXT, messages TEXT, "
-                "meta TEXT, updated_at TEXT, archive TEXT DEFAULT '[]', PRIMARY KEY (id, agent))"
+                "meta TEXT, updated_at TEXT, archive TEXT DEFAULT '[]', "
+                + ("seq BIGSERIAL, " if using_postgres() else "")  # the order rows were added (SQLite: rowid)
+                + "PRIMARY KEY (id, agent))"
             )
             if columns and "meta" not in columns:
                 db.execute("INSERT INTO conversations (id, agent, system, messages, meta, updated_at) "
@@ -158,7 +178,7 @@ class HistoryStore:
             elif columns and "archive" not in columns:  # saved before compaction existed
                 db.execute("ALTER TABLE conversations ADD COLUMN archive TEXT DEFAULT '[]'")
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self):
         # One connection per call, so a store can be shared between threads.
         return connect(self.path)
 
@@ -183,7 +203,7 @@ class HistoryStore:
             else:
                 saved = db.execute(
                     "UPDATE conversations SET system = ?, messages = ?, meta = ?, updated_at = ?, archive = ? "
-                    "WHERE id = ? AND agent = ? AND COALESCE(json_extract(meta, '$.revision'), 0) = ?",
+                    "WHERE id = ? AND agent = ? AND COALESCE(CAST(json_extract(meta, '$.revision') AS INTEGER), 0) = ?",
                     (history.system, messages, json.dumps(meta), now, archive, history.id, history.agent,
                      expected)).rowcount
         if not saved:
@@ -211,7 +231,7 @@ class HistoryStore:
     def revision(self, id: str, agent: str) -> int | None:
         """How many times this record was saved; None if it never was."""
         with closing(self._connect()) as db:
-            row = db.execute("SELECT json_extract(meta, '$.revision') FROM conversations WHERE id = ? AND agent = ?",
+            row = db.execute("SELECT CAST(json_extract(meta, '$.revision') AS INTEGER) FROM conversations WHERE id = ? AND agent = ?",
                              (id, agent)).fetchone()
         return None if row is None else row[0] or 0
 
@@ -219,14 +239,14 @@ class HistoryStore:
         """Every agent with a record of this conversation: the customer's, then its specialists'."""
         with closing(self._connect()) as db:
             return [row[0] for row in db.execute(
-                f"SELECT agent FROM conversations WHERE id = ? ORDER BY NOT ({_TOP}), rowid", (id,))]
+                f"SELECT agent FROM conversations WHERE id = ? ORDER BY NOT ({_TOP}), {insert_order()}", (id,))]
 
     def recent(self, agent: str, limit: int = 20) -> list[tuple[str, str]]:
         """(id, last updated in UTC) of the agent's latest conversations, newest first."""
         with closing(self._connect()) as db:
             return db.execute(
                 f"SELECT id, updated_at FROM conversations WHERE agent = ? AND {_TOP} "
-                "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+                f"ORDER BY updated_at DESC, {insert_order()} DESC LIMIT ?",
                 (agent, limit),
             ).fetchall()
 

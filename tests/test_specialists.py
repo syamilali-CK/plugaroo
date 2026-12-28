@@ -13,6 +13,7 @@ import anthropic
 import httpx2
 
 from plugaroo import Agent, AgentConfig, HistoryStore, Specialist, tracing
+from plugaroo import db
 from helpers import FakeAgent, asks, says
 
 
@@ -112,6 +113,7 @@ class SpecialistTest(unittest.TestCase):
         self.assertEqual(({"called_by": "boss", "seen": 1}, 2), (self.bookkeeping(memory), len(memory.messages)))
 
 
+@unittest.skipIf(db.using_postgres(), "upgrades an old SQLite file")
 class HistoryStoreUpgradeTest(unittest.TestCase):
     def test_a_store_from_before_memories_is_upgraded(self):
         with tempfile.TemporaryDirectory() as folder:

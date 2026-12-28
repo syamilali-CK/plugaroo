@@ -14,6 +14,7 @@ import httpx2
 from plugaroo import Agent, AgentConfig, History, HistoryStore, tracing
 from plugaroo.compaction import GUIDE, SUMMARY_HEADER, search
 from plugaroo.prompt import render_prompt
+from plugaroo import db
 from helpers import call, sse, FakeAgent, asks, says, reply
 
 # Every fake reply reports 10 input + 5 cached + 3 output tokens: an 18-token conversation.
@@ -132,6 +133,7 @@ class CompactionTest(unittest.TestCase):
                          f"Summary of the earlier conversation: {SUMMARY_HEADER}Customer asked about order 1.\n"
                          "Customer: Now order 2\n\nRequest from boss: Check order 2", helper.received[1])
 
+    @unittest.skipIf(db.using_postgres(), "upgrades an old SQLite file")
     def test_a_store_from_before_compaction_is_upgraded(self):
         path = self.folder / "old.db"
         with sqlite3.connect(path) as db:

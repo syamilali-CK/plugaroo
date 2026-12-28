@@ -26,9 +26,18 @@ os.environ["AGENT_MAX_RETRIES"] = "0"
 EXAMPLE = Path(__file__).parents[1] / "examples" / "support-team"
 sys.path.insert(0, str(EXAMPLE))
 
-from plugaroo import Agent, AgentConfig, HistoryStore, Specialist, approvals, files, tasks, tool, tracing
+from plugaroo import Agent, AgentConfig, HistoryStore, Specialist, approvals, db, files, tasks, tool, tracing
 from plugaroo.commands import data as manage_data
 from plugaroo.privacy import new_key
+
+db_module = db  # Base.raw() takes a parameter named db
+
+if db.using_postgres():
+    # Run against Postgres (AGENT_DATABASE_URL set): every test folder gets its own schema, so tests
+    # never see each other's rows, the way each test gets its own SQLite files.
+    import hashlib
+
+    db.schema = lambda path: "t_" + hashlib.sha1(str(Path(path).resolve().parent).encode()).hexdigest()[:16]
 
 
 def text(value):
@@ -153,6 +162,9 @@ class Base(unittest.TestCase):
         self.addCleanup(target.stop)
 
     def raw(self, db, sql):
+        if db_module.using_postgres():
+            with closing(db_module.connect(self.folder / db)) as connection:
+                return [tuple(row) for row in connection.execute(sql).fetchall()]
         with closing(sqlite3.connect(self.folder / db)) as connection:
             return connection.execute(sql).fetchall()
 

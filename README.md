@@ -167,6 +167,22 @@ async def chat(conversation_id: str, message: str):
 One server handles a few hundred conversations at once this way. Add auth, HTTPS and rate limits
 before it faces the internet.
 
+## One server or many: SQLite or Postgres
+
+By default everything is saved in SQLite files in `data/`: nothing to install, right for a laptop
+or one server. To run several servers (more traffic, or no downtime when one fails), or on a host
+that wipes its disk on restart, point them all at one Postgres database:
+
+```
+pip install "plugaroo[postgres]"
+AGENT_DATABASE_URL=postgresql://user:password@host:5432/dbname    # in .env
+```
+
+Nothing else changes: agents, tools and commands work the same, tables are created on first use,
+and two servers never answer the same chat at once (they take turns through the database).
+Encryption, masking and `plugaroo data` work on both.
+
+
 ## Seeing what happened
 
 - `plugaroo trace`: every agent, model call and tool call per message, with tokens and time.

@@ -11,7 +11,6 @@ same conversation, they keep separate lists. Show them all with: plugaroo tasks
 
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
 from datetime import datetime, timezone
@@ -40,9 +39,8 @@ Status = Literal["open", "done", "failed"]
 TEXT_COLUMNS = ["title", "note"]  # may hold customer details: masked and encrypted
 
 
-def _connect() -> sqlite3.Connection:
-    db = connect(db_path())
-    db.row_factory = sqlite3.Row
+def _connect():
+    db = connect(db_path(), rows=True)
     db.execute(
         "CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, conversation_id TEXT, owner TEXT, title TEXT, "
         "assignee TEXT, status TEXT, note TEXT, created_at TEXT, updated_at TEXT)"
