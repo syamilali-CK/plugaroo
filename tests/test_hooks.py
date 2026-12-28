@@ -1,4 +1,4 @@
-"""Hooks (framework/hooks.py): your own functions run on every reply and every tool result.
+"""Hooks (plugaroo/hooks.py): your own functions run on every reply and every tool result.
 Uses the same fake model API as test_framework.py; no AWS access needed."""
 
 import dataclasses
@@ -7,7 +7,8 @@ import unittest
 
 from pydantic import ValidationError
 
-from framework import HookContext, HookError, Hooks, ToolResult, tracing
+from plugaroo import HookContext, HookError, Hooks, ToolResult, tracing
+from helpers import text, call, reply, City, weather
 from tests import test_framework as base
 from tests.test_framework import City, call, setUpModule, text, weather  # noqa: F401  (setUpModule: temp traces)
 

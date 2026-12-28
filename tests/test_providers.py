@@ -11,11 +11,9 @@ import anthropic
 import httpx2
 import openai
 
-from framework import Agent, AgentConfig, File, files, tracing
-from framework.providers import build_provider
-from test_files import pdf
-from test_deepseek import Ticket, chunk, reply, weather
-from test_framework import sse as claude_sse, text as claude_text
+from plugaroo import Agent, AgentConfig, File, files, tracing
+from plugaroo.providers import build_provider
+from helpers import pdf, Ticket, chunk, reply, weather, sse as claude_sse, text as claude_text, call
 
 
 

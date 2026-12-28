@@ -23,7 +23,7 @@ agents/order_desk/
 from datetime import date
 from pathlib import Path
 
-from framework import Agent, AgentConfig, HistoryStore
+from plugaroo import Agent, AgentConfig, HistoryStore
 
 from .schemas import OUTPUT
 from .tools import TOOLS
@@ -44,7 +44,7 @@ def build(store: HistoryStore | None = None) -> Agent:
     )
 ```
 
-Try it on its own: `.venv\Scripts\python cli.py order_desk`.
+Try it on its own: `plugaroo chat order_desk`.
 
 ## 2. Write the prompt and guardrails
 
@@ -68,7 +68,7 @@ list) and `{{<member>}}`. A placeholder with no value stops startup with a messa
 from pydantic import BaseModel, Field
 
 from connectors import shop
-from framework import History, Tool, ToolError, tool
+from plugaroo import History, Tool, ToolError, tool
 
 
 class OrderQuery(BaseModel):
@@ -105,15 +105,15 @@ Tools call them. To switch from test data to the real system later, only the con
 If the connector saves user data in SQLite:
 
 ```python
-from framework import privacy
-from framework.db import connect, data_dir
+from plugaroo import privacy
+from plugaroo.db import connect, data_dir
 
 DB_PATH = data_dir() / "shop.db"          # never a fixed "data/..." path
 ```
 
 - Save user text with `privacy.protect(text)`, read it with `privacy.unseal(text)`.
 - Add `delete_conversation(id)`, `purge(before)` and `rewrite()`, then add the module to
-  `stores()` in `manage_data.py`. See `framework/tasks.py` for a complete small example.
+  `stores()` in `plugaroo/commands/data.py`. See `plugaroo/tasks.py` for a complete small example.
 
 Shared tools or input models used by several agents also go in `connectors/` (agents never import
 each other).
@@ -121,12 +121,12 @@ each other).
 ### Tools from an MCP server (optional)
 
 If the system already speaks MCP (Model Context Protocol), e.g. a knowledge base, docs or a ticket
-system, plug its tools into an agent instead of writing a connector. Install
-`requirements-mcp.txt`, then in the agent's `tools.py`:
+system, plug its tools into an agent instead of writing a connector. Run
+`pip install "plugaroo[mcp]"`, then in the agent's `tools.py`:
 
 ```python
 import os
-from framework.mcp import MCPServer, mcp_tools
+from plugaroo.mcp import MCPServer, mcp_tools
 
 KNOWLEDGE = MCPServer("knowledge", command="python", args=["connectors/knowledge_server.py"])   # a local server
 # KNOWLEDGE = MCPServer("knowledge", url="https://kb.example.com/mcp",                         # or a remote one
@@ -156,7 +156,7 @@ for judgement calls, which belong in the prompt.
 
 ```python
 import dataclasses
-from framework import Agent, HookContext, Hooks, ToolResult
+from plugaroo import Agent, HookContext, Hooks, ToolResult
 
 def brand_name(text: str, ctx: HookContext) -> str:          # on_reply: str in, str out
     return text.replace("ACME", "Acme Corporation")
@@ -183,7 +183,7 @@ is then validated data: `reply.output`. Good for agents that sort, extract or de
 In the manager's `registry.py`:
 
 ```python
-from framework.specialists import Specialist
+from plugaroo.specialists import Specialist
 
 AGENTS = [
     Specialist(
@@ -201,7 +201,7 @@ AGENTS = [
 - To unplug an agent, remove its entry. If the manager's prompt still uses `{{name}}`, startup
   tells you.
 
-Check the result: `.venv\Scripts\python show_agents.py`.
+Check the result: `plugaroo agents`.
 
 ## 7. Switches (only when asked)
 
@@ -239,7 +239,7 @@ is a text reply, a list from `call(...)` is a tool call. Test tools and connecto
 temp folder.
 
 **Behaviour** (real model calls, costs money): add cases to `evals/cases.yaml` and run
-`run_evals.py --only NAME`. Cover the normal path, missing details, refusals, attempts to break the
+`plugaroo evals --only NAME`. Cover the normal path, missing details, refusals, attempts to break the
 rules, and a long chat. See [reference.md](reference.md#eval-cases).
 
 Then run everything: `.venv\Scripts\python -B -m unittest discover -s tests`.
@@ -250,6 +250,6 @@ Then run everything: `.venv\Scripts\python -B -m unittest discover -s tests`.
 - [ ] The prompt names team members only as `{{name}}`.
 - [ ] Tools have docstrings, described fields, and enforce the real rules in code.
 - [ ] No imports from other agents; shared code is in `connectors/`.
-- [ ] New stores use `data_dir()`, protect text, and are in `manage_data.py`.
+- [ ] New stores use `data_dir()`, protect text, and are in `plugaroo data`.
 - [ ] No switch turned on that wasn't asked for.
-- [ ] `python cli.py <name>` works, `show_agents.py` shows it, and all tests pass.
+- [ ] `plugaroo chat <name>` works, `plugaroo agents` shows it, and all tests pass.

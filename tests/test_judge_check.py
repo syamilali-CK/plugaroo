@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from framework import judge_check
-from framework.evals import Metric
+from plugaroo import judge_check
+from plugaroo.evals import Metric
+
 
 TONE = Metric("tone", ["good", "ok", "bad"], {"good": "kind", "ok": "flat", "bad": "rude"})
 

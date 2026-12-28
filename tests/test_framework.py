@@ -22,7 +22,7 @@ from pydantic import BaseModel, ValidationError
 # test asks for them (AgentConfig(max_retries=...)). Set before any AgentConfig is made.
 os.environ["AGENT_MAX_RETRIES"] = "0"
 
-from framework import Agent, AgentConfig, History, HistoryStore, Specialist, ToolError, tool, tracing
+from plugaroo import Agent, AgentConfig, History, HistoryStore, Specialist, ToolError, tool, tracing
 
 
 def setUpModule():
@@ -33,36 +33,11 @@ def setUpModule():
     target.start()
     unittest.addModuleCleanup(target.stop)
     unittest.addModuleCleanup(_traces.cleanup)
-from framework.prompt import render_prompt
-from framework.agent import SAFETY
+from plugaroo.prompt import render_prompt
+from plugaroo.agent import SAFETY
+from helpers import EXAMPLE, text, call, sse, reply
 
 SAFE = "\n\n" + render_prompt(SAFETY)  # added to every agent's system prompt
-
-
-def text(value):
-    return {"type": "text", "text": value}
-
-
-def call(name, args, id="toolu_1"):
-    return {"type": "tool_use", "id": id, "name": name, "input": args}
-
-
-def sse(blocks, stop_reason):
-    events = [{"type": "message_start", "message": {
-        "id": "msg_1", "type": "message", "role": "assistant", "model": "test", "content": [],
-        "stop_reason": None, "stop_sequence": None,
-        "usage": {"input_tokens": 10, "output_tokens": 0, "cache_read_input_tokens": 5}}}]
-    for i, block in enumerate(blocks):
-        if block["type"] == "text":
-            empty, delta = {**block, "text": ""}, {"type": "text_delta", "text": block["text"]}
-        else:
-            empty, delta = {**block, "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
-        events += [{"type": "content_block_start", "index": i, "content_block": empty},
-                   {"type": "content_block_delta", "index": i, "delta": delta},
-                   {"type": "content_block_stop", "index": i}]
-    events += [{"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-                "usage": {"output_tokens": 3}}, {"type": "message_stop"}]
-    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
 
 
 class City(BaseModel):
@@ -265,7 +240,7 @@ class FrameworkTest(unittest.TestCase):
         import subprocess
         code = ("import sys, agents.helper.agent, agents.classifier.agent; "
                 "sys.exit(any(m.startswith('agents.main') for m in sys.modules))")
-        result = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).parents[1])
+        result = subprocess.run([sys.executable, "-B", "-c", code], cwd=EXAMPLE)
         self.assertEqual(0, result.returncode, "helper or classifier imports the main agent")
 
     def test_registries_plug_agents_in_as_tools(self):
@@ -288,7 +263,6 @@ class FrameworkTest(unittest.TestCase):
                 tool(function)
 
 
-
 class PlugAndPlayTest(unittest.TestCase):
     """Adding or removing an agent should only ever mean editing registry.py."""
 
@@ -298,7 +272,7 @@ class PlugAndPlayTest(unittest.TestCase):
         from importlib import import_module
         for manager in ("main", "helper"):
             agent = import_module(f"agents.{manager}.agent").build()
-            folder = Path("agents", manager)
+            folder = EXAMPLE / "agents" / manager
             own_tools = [t for name, t in agent.tools.items() if name not in {m.name for m in agent.team}
                          and name not in ("create_task", "update_task", "list_tasks")]
             text = " ".join((folder / f).read_text(encoding="utf-8") for f in ("prompt.md", "guardrails.md"))
@@ -308,7 +282,7 @@ class PlugAndPlayTest(unittest.TestCase):
                                   f"{manager} names {member.name} in plain text: use {{{{{member.name}}}}} instead")
 
     def team_agent(self, prompt, team=("triage",), **kwargs):
-        from framework import Agent, Specialist
+        from plugaroo import Agent, Specialist
         members = [Specialist(n, "agents.classifier.agent", f"{n.title()} things.") for n in team]
         return Agent("boss", prompt, client=object(), team=members, task_list=False, **kwargs)
 

@@ -5,9 +5,9 @@ Read this before changing anything. It's for people and coding assistants alike.
 
 ## What this is
 
-A lightweight framework for building teams of AI agents (`framework/`), plus the agents built with
-it (`agents/`) and the outside systems their tools use (`connectors/`). One server, SQLite, no web
-server.
+A lightweight framework for building teams of AI agents (`plugaroo/`), plus an example project
+built with it (`examples/support-team/`: its agents in `agents/`, the outside systems their tools
+use in `connectors/`). One server, SQLite, no web server.
 
 - Building or changing **agents**: [docs/building-agents.md](docs/building-agents.md)
 - Changing the **framework**: [docs/changing-the-framework.md](docs/changing-the-framework.md)
@@ -16,7 +16,7 @@ server.
 ## Before you start
 
 1. **Decide which layer you're in.** Most work is agents, tools and connectors, and needs no
-   framework change. Change `framework/` only when the task really needs it, and say so first.
+   framework change. Change `plugaroo/` only when the task really needs it, and say so first.
 2. **Don't add what wasn't asked for.** No new rules, switches, agents, dependencies or
    "improvements" beyond the request. If you think something is needed, suggest it and ask.
 3. **Features are opt-in.** Never switch a feature on for an agent (`approval=`, `handoff=True`,
@@ -29,7 +29,7 @@ server.
   `schemas.py`, and `registry.py` only if it has a team. Copy an existing agent to start.
 - An agent's settings (model, effort, switches) go in **its own `agent.py`**, not in new global
   environment variables.
-- **Agents never import each other.** Each must run on its own (`python cli.py <name>`). Shared
+- **Agents never import each other.** Each must run on its own (`plugaroo chat <name>`). Shared
   code (tools, models, data access) goes in `connectors/`.
 - An agent joins a team only through a `Specialist` entry in the manager's `registry.py`. The
   entry's `name` is the tool name and the folder's agent name.
@@ -61,25 +61,25 @@ server.
   and tests can point it elsewhere. Never hard-code `data/`.
 - A store holding user text saves it with `privacy.protect()` and reads it with
   `privacy.unseal()`, and has `delete_conversation(id)`, `purge(before)` and `rewrite()`. Add it
-  to `stores()` in `manage_data.py`.
+  to `stores()` in `plugaroo/commands/data.py`.
 - Never print, log or commit secrets (`.env`, API keys, `AGENT_DATA_KEY`). Check a key only as
   set or not set.
 
 ### Providers
-- Provider-specific code lives only in `framework/providers.py`. Everything else stays neutral
+- Provider-specific code lives only in `plugaroo/providers.py`. Everything else stays neutral
   (e.g. file blocks are `{"type": "file", ...}` until a provider converts them). Don't assume
   Claude anywhere else.
 
 ### Dependencies
-- Keep it lightweight. Add a dependency only when asked or clearly needed; optional ones go in a
-  separate requirements file (like `requirements-otel.txt`).
+- Keep it lightweight. Add a dependency only when asked or clearly needed; optional ones go in an
+  optional extra in pyproject.toml (like `otel`).
 
 ## Checking your work
 
 ```powershell
 .venv\Scripts\python -B -m unittest discover -s tests    # must pass; no model calls, free
-.venv\Scripts\python show_agents.py                      # the team still builds and connects
-.venv\Scripts\python run_evals.py --only NAME            # behaviour, costs model calls: ask first
+cd examples/support-team; plugaroo agents   # the example team still builds and connects
+plugaroo evals --only NAME            # behaviour, costs model calls: ask first
 ```
 
 - **All tests must pass** before you're done. Add tests for what you add.

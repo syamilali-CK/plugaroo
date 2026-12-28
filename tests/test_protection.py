@@ -18,84 +18,14 @@ import anthropic
 import httpx2
 from pydantic import BaseModel
 
-import manage_data
-from framework import Agent, AgentConfig, HistoryStore, SaveConflict, Specialist, approvals, files, tasks, tool, tracing
-from framework.history import History
-from framework.privacy import DataKeyError, mask_cards, new_key, seal, unseal
-from test_framework import call, sse, text
-
-CARD = "4242 4242 4242 4242"
-KEY, OTHER_KEY = new_key(), new_key()
-
-
-def fake_claude(*turns, delay=0.0, log=None):
-    """A Claude client answering in order: a str is a reply, a list of blocks is tool use, an int an
-    HTTP error. Request bodies go into `log`."""
-    queue, lock = list(turns), threading.Lock()
-
-    def handle(request):
-        time.sleep(delay)
-        if log is not None:
-            log.append(json.loads(request.content))
-        with lock:
-            turn = queue.pop(0)
-        if isinstance(turn, int):
-            return httpx2.Response(turn, json={"type": "error", "error": {"type": "x", "message": "x"}})
-        body = sse(turn, "tool_use") if isinstance(turn, list) else sse([text(turn)], "end_turn")
-        return httpx2.Response(200, text=body, headers={"content-type": "text/event-stream"})
-
-    return anthropic.Anthropic(api_key="test", max_retries=0,
-                               http_client=httpx2.Client(transport=httpx2.MockTransport(handle)))
-
-
-class Note(BaseModel):
-    text: str
-
-
-class Base(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
-        for module, name in ((tracing, "traces.db"), (tasks, "tasks.db"),
-                             (approvals, "approvals.db"), (files, "files.db")):
-            target = patch.object(module, "DB_PATH", self.folder / name)
-            target.start()
-            self.addCleanup(target.stop)
-        target = patch.object(manage_data, "HISTORY_DB", self.folder / "history.db")
-        target.start()
-        self.addCleanup(target.stop)
-        self.store = HistoryStore(self.folder / "history.db")
-        self.requests = []
-        environment = patch.dict(os.environ)  # tests start without the key from .env
-        environment.start()
-        self.addCleanup(environment.stop)
-        os.environ.pop("AGENT_DATA_KEY", None)
-
-    def agent(self, *turns, name="test", **kwargs):
-        kwargs.setdefault("config", AgentConfig(compact_at=None))
-        return Agent(name, "Be nice.", client=fake_claude(*turns, log=self.requests), **kwargs)
-
-    def key(self, value=KEY):
-        target = patch.dict(os.environ, {"AGENT_DATA_KEY": value})
-        target.start()
-        self.addCleanup(target.stop)
-
-    def raw(self, db, sql):
-        with closing(sqlite3.connect(self.folder / db)) as connection:
-            return connection.execute(sql).fetchall()
+from plugaroo.commands import data as manage_data
+from plugaroo import Agent, AgentConfig, HistoryStore, SaveConflict, Specialist, approvals, files, tasks, tool, tracing
+from plugaroo.history import History
+from plugaroo.privacy import DataKeyError, mask_cards, new_key, seal, unseal
+from helpers import call, text, reply, CARD, KEY, fake_claude, Note, Base, sort_it, OTHER_KEY
 
 
 # --- Rules checked in code -----------------------------------------------------------------------
-
-sorted_calls = []
-
-
-@tool
-def sort_it(note: Note) -> str:
-    """Sort the problem."""
-    sorted_calls.append(note.text)
-    return "billing, high"
 
 
 @tool

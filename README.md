@@ -1,22 +1,53 @@
-# Agent framework
+# Plugaroo 🦘
 
-A small framework for building teams of AI agents: editable prompts, typed tools, agents that
-plug into each other through a registry, and memory, tracing, evals and data protection built in.
-Runs on one server with SQLite; no web server needed.
+*Hop in an agent.*
+
+A plug-and-play framework for building teams of AI agents. Each agent is a folder: an editable
+prompt, typed tools and its switches. A manager agent plugs its team in through a registry, and
+memory, tracing, evals, approvals and data protection are built in. Runs on one server with
+SQLite; no web server needed. Works with Claude (Bedrock or Anthropic's API), OpenAI, Gemini and
+DeepSeek.
 
 **Documentation:** start with [AGENTS.md](AGENTS.md) (the rules), then [docs/](docs/README.md):
 how it works, building agents, changing the framework, and a full reference.
 
-## Run
+## Install
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env                     # region, model, effort, keys
-.venv\Scripts\python cli.py                # chat with the main agent
-.venv\Scripts\python cli.py helper         # any agent on its own
-.venv\Scripts\python -m unittest discover -s tests   # no model calls, no keys needed
+pip install "plugaroo @ git+https://github.com/syamilali-CK/plugaroo"
+pip install "plugaroo[mcp,otel] @ git+https://github.com/syamilali-CK/plugaroo"   # with MCP tools and OpenTelemetry
 ```
+
+## Try the example
+
+```powershell
+git clone https://github.com/syamilali-CK/plugaroo
+cd plugaroo
+python -m venv .venv
+.venv\Scripts\pip install -e ".[mcp,otel]"
+cd examples\support-team
+copy ..\..\.env.example .env           # region, model, effort, keys
+..\..\.venv\Scripts\plugaroo chat           # chat with the main agent
+..\..\.venv\Scripts\plugaroo chat helper    # any agent on its own
+```
+
+Run `plugaroo` in your project folder (the one with `agents/`, `.env` and `data/`); `plugaroo`
+alone lists its commands: `chat`, `agents`, `trace`, `tasks`, `approvals`, `data`, `evals`, `judge`.
+
+Tests (no model calls, no keys needed): `.venv\Scripts\python -m unittest discover -s tests`
+
+## Layout
+
+```
+plugaroo/                 the library (and plugaroo/commands/: the plugaroo command)
+examples/support-team/    an example project: agents/, connectors/, evals/
+tests/                    the framework's tests
+docs/                     how it works, building agents, reference
+```
+
+Your own project looks like the example: `agents/`, optional `connectors/` and `evals/`, a `.env`,
+and `data/` (created when it runs). Your own app (a web server, a worker) calls
+`dotenv.load_dotenv()` itself: the library never reads `.env` on its own.
 
 Credentials, for the providers your agents use:
 - **Bedrock (Claude):** the normal AWS login (`~/.aws`, `AWS_PROFILE`, SSO, IAM role), or a
@@ -26,9 +57,9 @@ Credentials, for the providers your agents use:
 - **Gemini:** `GEMINI_API_KEY` (from Google AI Studio).
 - **DeepSeek:** `DEEPSEEK_API_KEY`.
 
-Each provider has a default model (see `DEFAULT_MODELS` in `framework/config.py`); set `model=` to choose.
+Each provider has a default model (see `DEFAULT_MODELS` in `plugaroo/config.py`); set `model=` to choose.
 
-The example team in `agents/` (main → helper → classifier) shows every part. Replace it with yours.
+The example team in `examples/support-team/agents/` (main → helper → classifier) shows every part.
 
 ## An agent is a folder
 
@@ -55,7 +86,7 @@ Settings in `agent.py`, all optional and off unless you set them:
 | `config=AgentConfig(file_reader=AgentConfig(...))` | A model that reads images/PDFs for an agent whose model can't |
 | `task_list=True/False` | Plans work as tasks (default: on if it has a team) |
 | `requires={"tool": ["other_tool"]}` | A tool is refused until another ran first in the same turn |
-| `approval=["tool"]` | A tool waits for a person to approve it (`manage_approvals.py`) |
+| `approval=["tool"]` | A tool waits for a person to approve it (`plugaroo approvals`) |
 | `keep_memory=False` | Starts fresh every time it's asked |
 | `parallel_tools=False` | Runs its tools one at a time |
 | `max_steps=` | Most model calls in one turn |
@@ -89,7 +120,7 @@ version (made once, kept in `data/files.db`). Specialists get the user's files t
 
 ## Memory and long chats
 
-Chats are saved in `data/history.db` (`cli.py --list`, `--resume ID`). Specialists remember their
+Chats are saved in `data/history.db` (`plugaroo chat --list`, `--resume ID`). Specialists remember their
 part of each conversation. Long chats are summarised at `AGENT_COMPACT_AT` tokens; the full chat
 stays saved and agents can search it with `search_earlier_chat`.
 
@@ -97,7 +128,7 @@ stays saved and agents can search it with `search_earlier_chat`.
 
 An agent can use the tools of any MCP server (a knowledge base, docs, a ticket system) next to
 its own: `TOOLS = [..., *mcp_tools(MCPServer("kb", url=...), include=[...])]` in its `tools.py`.
-Optional (`pip install -r requirements-mcp.txt`); see
+Optional (`pip install "plugaroo[mcp]"`); see
 [building agents](docs/building-agents.md#tools-from-an-mcp-server-optional).
 
 ## Hooks: your own functions on every turn
@@ -109,17 +140,17 @@ out, so they chain. Off by default; see
 
 ## Seeing what happened
 
-- `show_trace.py`: every agent, model call and tool call per message, with tokens and time.
-- `show_tasks.py`: task lists. `show_agents.py`: the team as text, SVG and a draw.io file.
+- `plugaroo trace`: every agent, model call and tool call per message, with tokens and time.
+- `plugaroo tasks`: task lists. `plugaroo agents`: the team as text, SVG and a draw.io file.
 - Set `OTEL_EXPORTER_OTLP_ENDPOINT` to send traces to Langfuse or any OpenTelemetry backend
-  (`pip install -r requirements-otel.txt`).
+  (`pip install "plugaroo[otel]"`).
 
 ## Evals
 
 ```powershell
-.venv\Scripts\python run_evals.py                 # every case in evals/cases.yaml
-.venv\Scripts\python run_evals.py --only "poem"   # some cases
-.venv\Scripts\python check_judge.py grade         # grade chats yourself, then: check_judge.py report
+plugaroo evals                 # every case in evals/cases.yaml
+plugaroo evals --only "poem"   # some cases
+plugaroo judge grade         # grade chats yourself, then: plugaroo judge report
 ```
 
 - `evals/cases.yaml`: scripted chats or an AI-played user, with checks (by code), rules (judged)
@@ -132,18 +163,7 @@ Each run gets its own data folder in `evals/results/`, and is compared with the 
 ## Data protection
 
 - Full card numbers are masked before anything is saved.
-- With `AGENT_DATA_KEY` set (`manage_data.py new-key`), everything saved is encrypted.
-- `manage_data.py delete ID` removes one conversation everywhere; `purge` removes old data
+- With `AGENT_DATA_KEY` set (`plugaroo data new-key`), everything saved is encrypted.
+- `plugaroo data delete ID` removes one conversation everywhere; `purge` removes old data
   (`AGENT_RETENTION_DAYS`).
-- A connector that saves user data adds itself to `stores()` in `manage_data.py`.
-
-## Layout
-
-| Path | What |
-|---|---|
-| `framework/` | The framework: agent loop, providers, tools, specialists, memory, tracing, evals |
-| `agents/` | Your agents (an example team to start from) |
-| `connectors/` | Outside systems your tools use (an example) |
-| `evals/` | Cases, metrics, judge settings |
-| `tests/` | Framework tests, with a fake model |
-| `data/` | Saved chats, traces, tasks, approvals, files (created on first use) |
+- A connector that saves user data adds itself to `stores()` in `plugaroo/commands/data.py`.

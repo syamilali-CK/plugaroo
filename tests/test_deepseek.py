@@ -13,48 +13,11 @@ import httpx2
 import openai
 from pydantic import BaseModel
 
-from framework import Agent, AgentConfig, HistoryStore, Specialist, tool, tracing
-from framework.providers import build_provider, to_openai
-from test_framework import call as claude_call, sse as claude_sse, text as claude_text
+from plugaroo import Agent, AgentConfig, HistoryStore, Specialist, tool, tracing
+from plugaroo.providers import build_provider, to_openai
+from helpers import call as claude_call, sse as claude_sse, text as claude_text, reply, City, weather, Ticket
 
 DEEPSEEK = AgentConfig(provider="deepseek", model="deepseek-flash", effort="low")
-
-
-def chunk(delta=None, finish=None, usage=None):
-    return {"id": "c1", "object": "chat.completion.chunk", "created": 0, "model": "deepseek-flash",
-            "choices": [] if delta is None and finish is None else
-            [{"index": 0, "delta": delta or {}, "finish_reason": finish}], "usage": usage}
-
-
-def reply(text="", reasoning="", calls=(), finish=None, prompt=100, hit=60, completion=20):
-    """One streamed answer: reasoning, then text, then tool calls (arguments split in two)."""
-    chunks = [chunk({"role": "assistant", "reasoning_content": reasoning})] if reasoning else []
-    if text:
-        chunks += [chunk({"content": text[:3]}), chunk({"content": text[3:]})]
-    for i, (id, name, args) in enumerate(calls):
-        raw = args if isinstance(args, str) else json.dumps(args)
-        chunks += [chunk({"tool_calls": [{"index": i, "id": id, "type": "function",
-                                          "function": {"name": name, "arguments": raw[:5]}}]}),
-                   chunk({"tool_calls": [{"index": i, "function": {"arguments": raw[5:]}}]})]
-    chunks.append(chunk({}, finish or ("tool_calls" if calls else "stop")))
-    chunks.append(chunk(usage={"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
-                               "prompt_cache_hit_tokens": hit, "prompt_cache_miss_tokens": prompt - hit}))
-    return "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
-
-
-class City(BaseModel):
-    city: str
-
-
-@tool
-def weather(query: City) -> str:
-    """Get the weather."""
-    return f"Sunny in {query.city}"
-
-
-class Ticket(BaseModel):
-    category: str
-    urgency: str
 
 
 class DeepSeekTest(unittest.TestCase):

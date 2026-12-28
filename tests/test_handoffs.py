@@ -9,11 +9,10 @@ import anthropic
 import httpx2
 import openai
 
-from framework import Agent, AgentConfig, Specialist, ToolError, tool, tracing
-from framework import agent as agent_module
-from framework.providers import DeepSeek, TemporaryError
-from test_framework import call, sse, text
-from test_protection import Base, Note, fake_claude
+from plugaroo import Agent, AgentConfig, Specialist, ToolError, tool, tracing
+from plugaroo import agent as agent_module
+from plugaroo.providers import DeepSeek, TemporaryError
+from helpers import call, sse, text, Base, Note, fake_claude, reply
 
 # --- Handoffs ------------------------------------------------------------------------------------
 

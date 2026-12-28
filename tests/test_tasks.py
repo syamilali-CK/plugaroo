@@ -5,8 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from framework import History, tasks
-from framework.tasks import task_tools
+from plugaroo import History, tasks
+from plugaroo.tasks import task_tools
+from helpers import text
 
 
 class TaskToolsTest(unittest.TestCase):
@@ -58,7 +59,7 @@ class TaskToolsTest(unittest.TestCase):
 
 class SwitchTest(unittest.TestCase):
     def build(self, **kwargs):
-        from framework import Agent, Specialist
+        from plugaroo import Agent, Specialist
         team = [Specialist("helper", "agents.helper.agent", "Questions")]
         return Agent("boss", "You manage.", client=object(), **kwargs) if "team" in kwargs \
             else Agent("boss", "You manage.", client=object(), team=team, **kwargs)

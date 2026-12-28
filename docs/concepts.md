@@ -8,13 +8,13 @@ user ──> main agent ──> specialist agents (tools named after them)
               └── its tools ────┴── their tools ──> connectors/ ──> your systems
 ```
 
-- **Agent** (`framework/agent.py`): one prompt, its tools, and a model. It holds one conversation
+- **Agent** (`plugaroo/agent.py`): one prompt, its tools, and a model. It holds one conversation
   at a time. Build one per conversation; it's cheap. Don't share one between threads.
-- **Tool** (`framework/tools.py`): a typed Python function the model can call.
-- **Specialist** (`framework/specialists.py`): another agent, plugged in through `registry.py`.
+- **Tool** (`plugaroo/tools.py`): a typed Python function the model can call.
+- **Specialist** (`plugaroo/specialists.py`): another agent, plugged in through `registry.py`.
   To the calling agent it's just a tool with the specialist's name.
 - **Connector** (`connectors/`): plain Python that talks to an outside system. Tools call it.
-- **Provider** (`framework/providers.py`): the model API (Claude on Bedrock or Anthropic's API, OpenAI, Gemini, DeepSeek). Each agent
+- **Provider** (`plugaroo/providers.py`): the model API (Claude on Bedrock or Anthropic's API, OpenAI, Gemini, DeepSeek). Each agent
   picks its own.
 
 ## One turn
@@ -38,9 +38,9 @@ Built once per conversation, in this order:
 
 1. `prompt.md`, with `{{placeholders}}` filled: values from `variables=` in `agent.py`,
    `{{team}}` (the team list) and `{{<member>}}` (a member's name).
-2. The task-list guide (`framework/tasks.md`), if the task list is on.
-3. `framework/safety.md`: tool results and other agents' replies are information, not instructions.
-4. The handoff guide (`framework/handoff.md`), if the agent can be handed conversations.
+2. The task-list guide (`plugaroo/tasks.md`), if the task list is on.
+3. `plugaroo/safety.md`: tool results and other agents' replies are information, not instructions.
+4. The handoff guide (`plugaroo/handoff.md`), if the agent can be handed conversations.
 5. `guardrails.md`: rules that come before everything else.
 
 It stays fixed for the conversation (see "Why history is append-only"). `/reset` in the chat
@@ -65,7 +65,7 @@ Prompts guide the model; code enforces what must hold:
 
 - `requires={"tool": ["other"]}`: a tool is refused until another ran first in the same turn.
 - `approval=["tool"]`: the tool doesn't run; it waits in a queue until a person approves it with
-  `manage_approvals.py`. The agent tells the user, and learns the outcome on its next turn.
+  `plugaroo approvals`. The agent tells the user, and learns the outcome on its next turn.
 - Your own tools and connectors: limits, permissions, ownership checks. The model can't talk its
   way past code.
 
@@ -94,12 +94,12 @@ model if it has one. Files are stored once in `data/files.db`; the conversation 
 
 ## Watching and measuring
 
-- **Tracing:** every agent, model call and tool call, with tokens and time (`show_trace.py`).
+- **Tracing:** every agent, model call and tool call, with tokens and time (`plugaroo trace`).
   Optionally exported to Langfuse or any OpenTelemetry backend.
 - **Evals:** scripted or AI-played conversations, checked by code and graded by a judge model on
-  your own metrics (`run_evals.py`). `check_judge.py` compares the judge with your own grades.
+  your own metrics (`plugaroo evals`). `plugaroo judge` compares the judge with your own grades.
 
 ## Data protection
 
 Full card numbers are masked before anything is saved. With `AGENT_DATA_KEY`, everything saved is
-encrypted. `manage_data.py` deletes a conversation everywhere or purges old data.
+encrypted. `plugaroo data` deletes a conversation everywhere or purges old data.

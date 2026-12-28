@@ -12,8 +12,8 @@ import anthropic
 import httpx2
 from pydantic import BaseModel
 
-from framework import Agent, AgentConfig, tool, tracing
-from test_framework import call, sse, text
+from plugaroo import Agent, AgentConfig, tool, tracing
+from helpers import call, sse, text, reply
 
 
 def fake_client(*replies):

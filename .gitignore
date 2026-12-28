@@ -1,7 +1,11 @@
 .venv/
 __pycache__/
+*.egg-info/
+build/
+dist/
 .env
 data/
 evals/results/
+**/evals/results/
 agents.svg
 agents.drawio

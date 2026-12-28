@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plugaroo"
+version = "0.1.0"
+description = "Plug-and-play multi-agent framework: agents are folders you plug into a team"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Syamil Ali" }]
+requires-python = ">=3.11"
+keywords = ["ai-agents", "multi-agent", "llm", "framework", "claude", "openai", "gemini"]
+dependencies = [
+    "anthropic>=2.21.0",
+    "openai>=3.0",          # OpenAI, Gemini and DeepSeek (OpenAI-style APIs)
+    "boto3",                # Claude on Amazon Bedrock
+    "pydantic>=2",
+    "cryptography>=42",     # encrypting saved data
+    "python-dotenv",
+    "pyyaml>=6",
+    "pypdf>=5",             # the text of PDFs, for models that can't read PDFs
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.4"]  # tools from MCP servers (plugaroo/mcp.py)
+otel = ["opentelemetry-sdk>=1.46", "opentelemetry-exporter-otlp-proto-http>=1.46"]  # traces to Langfuse etc.
+
+[project.scripts]
+plugaroo = "plugaroo.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/syamilali-CK/plugaroo"
+
+[tool.setuptools.packages.find]
+include = ["plugaroo*"]
+
+[tool.setuptools.package-data]
+plugaroo = ["*.md"]

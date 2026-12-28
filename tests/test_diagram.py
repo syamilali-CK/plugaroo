@@ -6,8 +6,8 @@ import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 
-from framework import Agent, AgentConfig, Specialist, diagram
-from test_protection import fake_claude, sort_it
+from plugaroo import Agent, AgentConfig, Specialist, diagram
+from helpers import fake_claude, sort_it, text
 
 
 def module(name, test, **kwargs):

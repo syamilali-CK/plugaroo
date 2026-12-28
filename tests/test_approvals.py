@@ -3,11 +3,10 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-import manage_approvals
-import manage_data
-from framework import History, ToolError, approvals, tool
-from test_framework import call
-from test_protection import KEY, Base, Note
+from plugaroo.commands import approvals as manage_approvals
+from plugaroo.commands import data as manage_data
+from plugaroo import History, ToolError, approvals, tool
+from helpers import call, KEY, Base, Note
 
 refunds = []
 

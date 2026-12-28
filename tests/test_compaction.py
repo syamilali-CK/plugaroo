@@ -11,11 +11,10 @@ from unittest.mock import patch
 import anthropic
 import httpx2
 
-from framework import Agent, AgentConfig, History, HistoryStore, tracing
-from framework.compaction import GUIDE, SUMMARY_HEADER, search
-from framework.prompt import render_prompt
-from test_framework import call, sse, text
-from test_specialists import FakeAgent, asks, says
+from plugaroo import Agent, AgentConfig, History, HistoryStore, tracing
+from plugaroo.compaction import GUIDE, SUMMARY_HEADER, search
+from plugaroo.prompt import render_prompt
+from helpers import call, sse, FakeAgent, asks, says, reply
 
 # Every fake reply reports 10 input + 5 cached + 3 output tokens: an 18-token conversation.
 SMALL = AgentConfig(compact_at=10)

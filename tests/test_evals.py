@@ -1,13 +1,20 @@
 """The eval engine: loading your files, checks, the judge, simulated customers."""
 
 import json
+import unittest
 from functools import partial
 from unittest.mock import patch
 
-from framework import Agent, AgentConfig, HistoryStore, evals
-from framework.evals import Case, Played, Turn
-from test_framework import call
-from test_protection import CARD, Base, fake_claude, sort_it
+from plugaroo import Agent, AgentConfig, HistoryStore, evals
+from plugaroo.evals import Case, Played, Turn
+from helpers import EXAMPLE, call, CARD, Base, fake_claude, sort_it, text
+
+
+def setUpModule():
+    # The example project's evals/ (plugaroo evals reads evals/ in the folder it runs from).
+    target = patch.object(evals, "folder", lambda: EXAMPLE / "evals")
+    target.start()
+    unittest.addModuleCleanup(target.stop)
 
 
 def write(folder, name, text):
@@ -43,8 +50,8 @@ class LoadingTest(Base):
                 evals.load_cases(write(self.folder, "c.yaml", text), metrics)
 
     def test_the_real_eval_files_load(self):
-        metrics = evals.load_metrics(evals.FOLDER / "metrics.yaml")
-        self.assertTrue(evals.load_cases(evals.FOLDER / "cases.yaml", metrics))
+        metrics = evals.load_metrics(evals.folder() / "metrics.yaml")
+        self.assertTrue(evals.load_cases(evals.folder() / "cases.yaml", metrics))
 
 
 class ChecksTest(Base):

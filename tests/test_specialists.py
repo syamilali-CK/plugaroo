@@ -12,50 +12,8 @@ from unittest.mock import patch
 import anthropic
 import httpx2
 
-from framework import Agent, AgentConfig, HistoryStore, Specialist, tracing
-from test_framework import call, sse, text
-
-
-class FakeAgent:
-    """An importable agent folder (module with build()) whose model replies come from a queue,
-    shared by every agent it builds. The user messages it receives are kept in self.received."""
-
-    def __init__(self, test, name, *replies, **kwargs):
-        self.name, self.queue, self.kwargs, self.received = name, list(replies), kwargs, []
-        module = types.ModuleType(f"fake_{name}")
-        module.build = self.build
-        sys.modules[module.__name__] = module
-        test.addCleanup(sys.modules.pop, module.__name__, None)
-        self.path = module.__name__
-
-    def build(self, store=None):
-        def handle(request):
-            body = json.loads(request.content)
-            last = body["messages"][-1]
-            if last["role"] == "user" and isinstance(last["content"], str):
-                self.received.append(last["content"])
-            reply = self.queue.pop(0)
-            if isinstance(reply, int):
-                return httpx2.Response(reply, json={"type": "error", "error": {"type": "x", "message": "x"}})
-            return httpx2.Response(200, text=sse(*reply), headers={"content-type": "text/event-stream"})
-
-        client = anthropic.Anthropic(api_key="test", max_retries=0,
-                                     http_client=httpx2.Client(transport=httpx2.MockTransport(handle)))
-        team = self.kwargs.get("team", [])
-        rest = {k: v for k, v in self.kwargs.items() if k not in ("team", "config")}
-        return Agent(self.name, f"You are {self.name}.", client=client, config=self.kwargs.get("config", AgentConfig()),
-                     store=store, task_list=False, team=team, **rest)
-
-    def member(self):
-        return Specialist(self.name, self.path, f"{self.name.title()} things.")
-
-
-def asks(name, request, id="toolu_1"):
-    return [call(name, {"request": request}, id)], "tool_use"
-
-
-def says(value):
-    return [text(value)], "end_turn"
+from plugaroo import Agent, AgentConfig, HistoryStore, Specialist, tracing
+from helpers import FakeAgent, asks, says
 
 
 class SpecialistTest(unittest.TestCase):

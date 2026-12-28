@@ -1,8 +1,0 @@
-anthropic>=2.21.0
-openai>=3.0  # DeepSeek's OpenAI-style API
-boto3
-pydantic>=2
-cryptography>=42  # encrypting saved data
-python-dotenv
-pyyaml>=6
-pypdf>=5  # reading the text of PDFs for models that can't read PDFs

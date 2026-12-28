@@ -12,9 +12,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from framework import otel
-from test_framework import call
-from test_protection import CARD, Base, Note, sort_it
+from plugaroo import otel
+from helpers import call, CARD, Base, sort_it, reply
 
 
 class OtelTest(Base):
@@ -57,7 +56,7 @@ class OtelTest(Base):
                                    a["gen_ai.usage.cache_read.input_tokens"]))
         self.assertGreater(a["gen_ai.usage.output_tokens"], 0)
         self.assertEqual(agent.history.id, root.attributes["gen_ai.conversation.id"])
-        self.assertEqual(reply.trace_id, root.attributes["app.trace_id"])  # the same message in show_trace.py
+        self.assertEqual(reply.trace_id, root.attributes["app.trace_id"])  # the same message in plugaroo trace
         self.assertEqual(("help", "Sorted."), (root.attributes["langfuse.trace.input"],
                                                root.attributes["langfuse.trace.output"]))
         self.assertEqual("sort_it", tool.attributes["gen_ai.tool.name"])

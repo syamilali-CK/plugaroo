@@ -17,7 +17,7 @@ Agent(name, prompt, *, guardrails=None, variables=None, tools=(), team=(), task_
 | `team` | `Specialist` list (its registry); each becomes a tool |
 | `task_list` | `None`: on if it has a team. `True`/`False` to choose |
 | `requires` | `{"tool": ["must_run_first", ...]}`, checked in code per turn |
-| `approval` | Tools that wait for a person (`manage_approvals.py`) |
+| `approval` | Tools that wait for a person (`plugaroo approvals`) |
 | `parallel_tools` | Run several tool calls at once |
 | `keep_memory` | `False`: a specialist starts fresh every time it's asked |
 | `output_schema` | Pydantic model: the reply is validated data in `reply.output` |
@@ -32,7 +32,7 @@ starts a new conversation; `resume(id)` continues a saved one.
 
 `AgentReply`: `text`, `output`, `stop_reason`, `model`, `input_tokens`, `output_tokens`, `trace_id`.
 
-## Hooks (`framework/hooks.py`)
+## Hooks (`plugaroo/hooks.py`)
 
 | Hook | Contract | Runs on |
 |---|---|---|
@@ -84,7 +84,7 @@ Framework tools an agent may get: `create_task`, `update_task`, `list_tasks` (ta
 `search_earlier_chat` (always), `hand_back` (agents that take handoffs). Don't give your own tools
 these names.
 
-MCP tools (`framework/mcp.py`, needs `requirements-mcp.txt`):
+MCP tools (`plugaroo/mcp.py`, needs `pip install "plugaroo[mcp]"`):
 
 | | |
 |---|---|
@@ -109,8 +109,8 @@ MCP tools (`framework/mcp.py`, needs `requirements-mcp.txt`):
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI |
 | `GEMINI_API_KEY`, `GEMINI_BASE_URL` | Gemini |
 | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` | DeepSeek |
-| `AGENT_DATA_KEY` | Encryption key(s), newest first, comma-separated (`manage_data.py new-key`) |
-| `AGENT_RETENTION_DAYS` | Default for `manage_data.py purge` |
+| `AGENT_DATA_KEY` | Encryption key(s), newest first, comma-separated (`plugaroo data new-key`) |
+| `AGENT_RETENTION_DAYS` | Default for `plugaroo data purge` |
 | `AGENT_DATA_DIR` | Where every store keeps its database (default `data/`) |
 | `AGENT_TRACING` | `off` to stop tracing |
 | `AGENT_PRICE_INPUT`, `AGENT_PRICE_OUTPUT` | Prices per million tokens, to show costs in traces |
@@ -120,14 +120,14 @@ MCP tools (`framework/mcp.py`, needs `requirements-mcp.txt`):
 
 | Command | Does |
 |---|---|
-| `cli.py [agent]` | Chat (`--list`, `--resume ID`; in chat: `/attach PATH`, `/reset`, `/exit`) |
-| `show_trace.py [ID]` | Traces (`--chat ID`, `--full`) |
-| `show_tasks.py` | Task lists |
-| `show_agents.py [agent]` | Team as text + `agents.svg` + `agents.drawio` (`--mermaid`) |
-| `manage_approvals.py list/approve N/reject N --note` | Decide waiting tool calls |
-| `manage_data.py new-key/encrypt/delete ID/purge` | Keys, encryption, deleting data |
-| `run_evals.py` | Evals (`--only NAME`, `--repeats N`, `--live-only`) |
-| `check_judge.py grade/report` | Compare the judge with your grades |
+| `plugaroo chat [agent]` | Chat (`--list`, `--resume ID`; in chat: `/attach PATH`, `/reset`, `/exit`) |
+| `plugaroo trace [ID]` | Traces (`--chat ID`, `--full`) |
+| `plugaroo tasks` | Task lists |
+| `plugaroo agents [agent]` | Team as text + `agents.svg` + `agents.drawio` (`--mermaid`) |
+| `plugaroo approvals list/approve N/reject N --note` | Decide waiting tool calls |
+| `plugaroo data new-key/encrypt/delete ID/purge` | Keys, encryption, deleting data |
+| `plugaroo evals | Evals (`--only NAME`, `--repeats N`, `--live-only`) |
+| `plugaroo judge grade/report` | Compare the judge with your grades |
 
 ## Eval cases
 

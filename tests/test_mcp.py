@@ -1,4 +1,4 @@
-"""Tools from MCP servers (framework/mcp.py), against a real local test server over stdio and HTTP."""
+"""Tools from MCP servers (plugaroo/mcp.py), against a real local test server over stdio and HTTP."""
 
 import socket
 import subprocess
@@ -7,9 +7,9 @@ import time
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
-from framework import Agent, History  # noqa: E402
-from framework.mcp import MCPConnectionError, MCPServer, MCPTool, close_all, mcp_tools  # noqa: E402
+from plugaroo import Agent, History
+from plugaroo.mcp import MCPConnectionError, MCPServer, MCPTool, close_all, mcp_tools
+from helpers import text
 
 SERVER = str(Path(__file__).parent / "mcp_test_server.py")
 
@@ -58,9 +58,8 @@ class StdioTest(unittest.TestCase):
         self.assertTrue(text.startswith("x" * 100) and "cut: 4900 more characters" in text)
 
     def test_reconnects_after_the_connection_drops(self):
-        from framework import mcp
-        mcp._connection(stdio()).close()
-        time.sleep(0.5)
+        from plugaroo import mcp
+        mcp._connection(stdio()).close()  # no wait: the next call must not reuse the closing session
         self.assertFalse(self.run_tool("kb_search_articles", {"query": "shipping"})[1])
 
     def test_an_agent_can_use_them(self):

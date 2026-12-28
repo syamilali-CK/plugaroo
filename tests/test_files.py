@@ -5,31 +5,12 @@ import sys
 import types
 from unittest.mock import patch
 
-import manage_data
-from framework import Agent, AgentConfig, File, Specialist, files
-from framework.history import is_note
-from test_framework import call
-from test_protection import KEY, Base, fake_claude
+from plugaroo.commands import data as manage_data
+from plugaroo import Agent, AgentConfig, File, Specialist, files
+from plugaroo.history import is_note
+from helpers import call, KEY, Base, fake_claude, text, pdf
 
 PNG = File("photo.png", "image/png", b"\x89PNG\r\n\x1a\nfake image bytes")
-
-
-def pdf(text: str) -> bytes:
-    """A one-page PDF with this text (no PDF library needed)."""
-    stream = f"BT /F1 18 Tf 72 720 Td ({text}) Tj ET".encode()
-    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
-               b"/Resources << /Font << /F1 5 0 R >> >> >>",
-               b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
-               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    out, offsets = b"%PDF-1.4\n", []
-    for i, body in enumerate(objects, 1):
-        offsets.append(len(out))
-        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
-    xref = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
-    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, xref)
 
 
 class FilesTest(Base):
@@ -83,7 +64,7 @@ class FilesTest(Base):
 
     def test_a_reader_that_cant_read_files_fails_at_startup(self):
         with self.assertRaisesRegex(ValueError, "file_reader .*can't read files"):
-            with patch("framework.providers.DeepSeek.__init__", lambda self, config, client=None: None):
+            with patch("plugaroo.providers.DeepSeek.__init__", lambda self, config, client=None: None):
                 self.agent(config=AgentConfig(compact_at=None, file_reader=AgentConfig(provider="deepseek")))
 
     def test_unsupported_or_too_big_files_are_refused_before_anything_runs(self):

@@ -1,10 +1,10 @@
 # Changing the framework
 
 Most work doesn't need this: agents, tools and connectors are built without touching
-`framework/` ([building-agents.md](building-agents.md)). Change the framework only when a task
+`plugaroo/` ([building-agents.md](building-agents.md)). Change the framework only when a task
 really needs it, say so before you start, and keep the change small.
 
-## Map of `framework/`
+## Map of `plugaroo/`
 
 | File | What it does | Main entry points |
 |---|---|---|
@@ -27,8 +27,9 @@ really needs it, say so before you start, and keep the change small.
 | `evals.py`, `judge_check.py` | Evals and checking the judge | `load_cases`, `run`, `compare` |
 | `diagram.py` | Picture of the agent team | `describe`, `to_text`, `to_svg`, `to_drawio` |
 | `safety.md`, `handoff.md` | Text added to system prompts | |
+| `cli.py` + `commands/` | The `plugaroo` command: `chat`, `agents`, `trace`, `tasks`, `approvals`, `data`, `evals`, `judge` (it loads `.env`; the library never does) | `main` |
 
-Scripts at the top level (`cli.py`, `manage_data.py`, `run_evals.py`, ...) only use these.
+Scripts at the top level (`plugaroo chat`, `plugaroo data`, `plugaroo evals`, ...) only use these.
 
 ## Invariants: never break these
 
@@ -76,7 +77,7 @@ startup. If it adds tools, add them like the task list does; if it adds prompt t
 
 ### Add a store
 Follow `tasks.py`: `DB_PATH = data_dir() / "x.db"`, protected text, the three cleanup functions,
-added to `stores()` in `manage_data.py` and to the patched list in `tests/test_protection.Base`.
+added to `stores()` in `plugaroo data and to the patched list in `tests/test_protection.Base`.
 
 ### Change what goes into the system prompt
 Edit `Agent.reset()`. Remember it's fixed for the whole conversation: changes apply to new
@@ -105,6 +106,7 @@ conversations only.
 | `test_deepseek.py` | The DeepSeek provider |
 | `test_providers.py` | The claude, openai and gemini providers, and default models |
 | `test_evals.py`, `test_judge_check.py`, `test_diagram.py` | Evals, judge check, diagrams |
+| `helpers.py` | Shared fakes (fake model APIs, `Base` with its own data folder) and the example project on the import path |
 
-After a framework change that affects behaviour, also run a few evals (`run_evals.py --only ...`),
+After a framework change that affects behaviour, also run a few evals (`plugaroo evals --only ...`),
 with the user's agreement since they cost money.
