@@ -23,7 +23,9 @@ really needs it, say so before you start, and keep the change small.
 | `mcp.py` | Tools from MCP servers: one connection per server on a background event loop | `MCPServer`, `mcp_tools`, `MCPTool`, `close_all` |
 | `tracing.py`, `otel.py` | Spans in `data/traces.db`; optional OpenTelemetry export | `span`, `load_trace`, `Totals` |
 | `privacy.py` | Card masking and encryption | `protect`, `unseal`, `mask_cards`, `new_key` |
-| `db.py` | The database: SQLite files, or Postgres (SQL translation, connection pool, leases so servers take turns) | `connect`, `data_dir`, `using_postgres`, `take_lease`, `reseal` |
+| `storage/` | Where stores keep records: the `Table` interface (8 operations), picking the database, leases so servers take turns, `reseal` | `Schema`, `Table`, `table`, `take_lease` |
+| `storage/sql.py`, `storage/dynamodb.py` | The SQLite/Postgres and DynamoDB tables (big values split into parts) | `SQLTable`, `DynamoTable` |
+| `db.py` | SQL connections: SQLite files, or Postgres (SQL translation, connection pool) | `connect`, `data_dir`, `shared` |
 | `evals.py`, `judge_check.py` | Evals and checking the judge | `load_cases`, `run`, `compare` |
 | `diagram.py` | Picture of the agent team | `describe`, `to_text`, `to_svg`, `to_drawio` |
 | `safety.md`, `handoff.md` | Text added to system prompts | |
@@ -52,16 +54,15 @@ Scripts at the top level (`plugaroo chat`, `plugaroo data`, `plugaroo evals`, ..
 7. **Tools are never retried; model calls are** (`max_retries`, only for temporary errors).
 8. **Features default to off.** A new feature is a switch an agent opts into, never on for everyone.
 9. **Agents are built per conversation** and hold state; don't share one across threads. Two agents
-   on the same conversation take turns via `conversation_lock` (one process; with Postgres, every
+   on the same conversation take turns via `conversation_lock` (one process; with Postgres or DynamoDB, every
    server, through a lease in the database). As a last guard,
    `HistoryStore.save` only writes if the record's `revision` is still the one loaded, else it
    raises `SaveConflict`: never write a conversation with `INSERT OR REPLACE`.
 10. **Startup fails loudly on mistakes** (unknown placeholder, a rule naming a missing tool, an
     approval tool that can't be imported). Keep new configuration checked the same way.
-11. **Store SQL runs on SQLite and Postgres.** Open connections with `db.connect(path, rows=True)`
-    and write plain SQL with `?` placeholders; `db.py` translates the rest. Use only what both
-    understand (`json_extract(col, '$.key')` and `RETURNING` are fine; no `rowid`: use
-    `db.insert_order()`; no `INSERT OR ...`, `PRAGMA` or boolean sums). The suite runs on both in CI.
+11. **Stores never write SQL.** Declare the table as a `Schema` and use `storage.table(...)`'s
+    eight operations, so it runs on SQLite, Postgres and DynamoDB alike. A new database is one new
+    `Table` class (`test_database.py` says what it must do). The suite runs on all three in CI.
 
 ## Common changes
 
@@ -108,7 +109,7 @@ conversations only.
 | `test_tracing.py`, `test_otel.py` | Tracing and export |
 | `test_mcp.py` (+ `mcp_test_server.py`) | MCP tools over stdio and HTTP |
 | `test_hooks.py` | Hooks: order, contracts, failures, tracing |
-| `test_database.py` | SQL translation, rows, leases between servers (the whole suite also runs on Postgres in CI) |
+| `test_database.py` | What every database's `Table` must do, leases between servers, SQL translation (the whole suite also runs on Postgres and DynamoDB in CI) |
 | `test_async.py` | `achat()`: same as `chat()`, doesn't block the event loop |
 | `test_deepseek.py` | The DeepSeek provider |
 | `test_providers.py` | The claude, openai and gemini providers, and default models |

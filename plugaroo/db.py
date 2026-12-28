@@ -18,9 +18,6 @@ import threading
 import time
 from contextlib import closing
 from pathlib import Path
-from secrets import token_hex
-
-from . import privacy
 
 BUSY_TIMEOUT = 15  # seconds
 
@@ -37,6 +34,11 @@ def database_url() -> str:
 
 def using_postgres() -> bool:
     return database_url().startswith(("postgres://", "postgresql://"))
+
+
+def shared() -> bool:
+    """True when the data lives in a database several servers can share (not SQLite files)."""
+    return bool(database_url())
 
 
 def schema(path: Path) -> str:
@@ -212,48 +214,3 @@ class _Postgres:
             finally:
                 self.pool.putconn(self.conn)
                 self.conn = None
-
-
-# --- Taking turns across servers (Postgres) ------------------------------------------------------
-
-LEASE_SECONDS = 600  # a turn longer than this lets another server in (the revision check still guards the save)
-_NOW = "EXTRACT(EPOCH FROM clock_timestamp())"  # the database's clock, the same for every server
-
-
-def _leases():
-    db = connect(data_dir() / "locks.db")
-    db.execute("CREATE TABLE IF NOT EXISTS conversation_locks (key TEXT PRIMARY KEY, token TEXT, expires_at REAL)")
-    return db
-
-
-def take_lease(key: str) -> str:
-    """Wait until no other server holds `key`, then hold it. Returns the token to give it back with.
-    No connection is held while waiting or while holding it."""
-    token, wait = token_hex(8), 0.05
-    while True:
-        with closing(_leases()) as db, db:
-            got = db.execute(
-                f"INSERT INTO conversation_locks (key, token, expires_at) VALUES (?, ?, {_NOW} + ?) "
-                f"ON CONFLICT (key) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at "
-                f"WHERE conversation_locks.expires_at < {_NOW} RETURNING key",
-                (key, token, LEASE_SECONDS)).fetchone()
-        if got:
-            return token
-        time.sleep(wait)
-        wait = min(wait * 2, 0.5)
-
-
-def give_back_lease(key: str, token: str) -> None:
-    with closing(_leases()) as db, db:
-        db.execute("DELETE FROM conversation_locks WHERE key = ? AND token = ?", (key, token))
-
-
-def reseal(db: sqlite3.Connection, table: str, key: str, columns: list[str]) -> int:
-    """Mask card numbers in, and re-encrypt with the current AGENT_DATA_KEY, the given text
-    columns of every row. Returns the number of rows."""
-    rows = db.execute(f"SELECT {key}, {', '.join(columns)} FROM {table}").fetchall()
-    for row in rows:
-        values = [privacy.protect(privacy.unseal(v)) for v in tuple(row)[1:]]
-        db.execute(f"UPDATE {table} SET {', '.join(f'{c} = ?' for c in columns)} WHERE {key} = ?",
-                   (*values, row[0]))
-    return len(rows)

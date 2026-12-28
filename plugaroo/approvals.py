@@ -20,14 +20,14 @@ from __future__ import annotations
 
 import getpass
 import json
-from contextlib import closing
 from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
-from . import privacy, tracing
-from .db import connect, data_dir, reseal, using_postgres
+from . import db, privacy, tracing
+from .db import data_dir
 from .history import History, HistoryStore
+from .storage import Schema, reseal, table
 from .tools import Tool
 
 DB_PATH: Path | None = None  # None: data_dir() / "approvals.db", looked up on each use
@@ -40,15 +40,14 @@ MASKED_COLUMNS = ["note", "result"]  # input is only encrypted: see above
 DECIDED = ("done", "failed", "rejected")  # final states; "pending" and "running" come before
 
 
-def _connect():
-    db = connect(db_path(), rows=True)
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS approvals (number INTEGER PRIMARY KEY, conversation_id TEXT, agent TEXT, "
-        "tool TEXT, module TEXT, input TEXT, status TEXT, decided_by TEXT, note TEXT, result TEXT, "
-        "created_at TEXT, decided_at TEXT)"
-    )
-    db.execute("CREATE INDEX IF NOT EXISTS approvals_conversation ON approvals (conversation_id)")
-    return db
+APPROVALS = Schema(
+    "approvals", key=("number",), numbered=True, indexes=("conversation_id", "status"),
+    fields={"number": int, "conversation_id": str, "agent": str, "tool": str, "module": str, "input": str,
+            "status": str, "decided_by": str, "note": str, "result": str, "created_at": str, "decided_at": str})
+
+
+def _table():
+    return table(APPROVALS, db_path())
 
 
 def _now() -> str:
@@ -56,7 +55,7 @@ def _now() -> str:
 
 
 def _open(row) -> dict:
-    return {**dict(row), **{c: privacy.unseal(row[c]) for c in TEXT_COLUMNS}}
+    return {**row, **{c: privacy.unseal(row[c]) for c in TEXT_COLUMNS}}
 
 
 def check(tool: Tool) -> None:
@@ -79,17 +78,14 @@ def request(conversation_id: str, agent: str, tool: Tool, raw_input: object) -> 
     except Exception as e:
         return f"Invalid input: {e}"
     data = args.model_dump_json()
-    with closing(_connect()) as db, db:
-        # The same request again while it waits: no second entry.
-        for row in db.execute("SELECT number, input FROM approvals WHERE conversation_id = ? AND agent = ? "
-                              "AND tool = ? AND status = 'pending'", (conversation_id, agent, tool.name)):
-            if privacy.unseal(row["input"]) == data:
-                return waiting(row["number"])
-        number = db.execute(
-            "INSERT INTO approvals (conversation_id, agent, tool, module, input, status, created_at) "
-            "VALUES (?, ?, ?, ?, ?, 'pending', ?) RETURNING number",
-            (conversation_id, agent, tool.name, tool.function.__module__, privacy.seal(data), _now()),
-        ).fetchone()["number"]
+    # The same request again while it waits: no second entry.
+    for row in _table().find({"conversation_id": conversation_id, "agent": agent, "tool": tool.name,
+                              "status": "pending"}):
+        if privacy.unseal(row["input"]) == data:
+            return waiting(row["number"])
+    number = _table().add_numbered({"conversation_id": conversation_id, "agent": agent, "tool": tool.name,
+                                    "module": tool.function.__module__, "input": privacy.seal(data),
+                                    "status": "pending", "created_at": _now()})
     return waiting(number)
 
 
@@ -99,37 +95,24 @@ def waiting(number: int) -> str:
 
 
 def list_approvals(status: str | None = None, conversation_id: str | None = None) -> list[dict]:
-    where, values = [], []
-    if status:
-        where.append("status = ?")
-        values.append(status)
-    if conversation_id:
-        where.append("conversation_id = ?")
-        values.append(conversation_id)
-    sql = "SELECT * FROM approvals" + (f" WHERE {' AND '.join(where)}" if where else "") + " ORDER BY number"
-    with closing(_connect()) as db:
-        return [_open(r) for r in db.execute(sql, values)]
-
+    where = {k: v for k, v in (("status", status), ("conversation_id", conversation_id)) if v}
+    return [_open(r) for r in _table().find(where, order=("number",))]
 
 def decide(number: int, approve: bool, *, note: str = "", by: str | None = None,
            store: HistoryStore | None = None) -> dict:
     """Approve (and run the tool now) or reject a waiting request. `store` gives tools that need
     the conversation its saved copy. Returns the updated request."""
     by = by or getpass.getuser()
-    with closing(_connect()) as db, db:
-        # Only one person can decide: the second finds it no longer pending.
-        row = db.execute("UPDATE approvals SET status = ?, decided_by = ?, note = ?, decided_at = ? "
-                         "WHERE number = ? AND status = 'pending' RETURNING *",
-                         ("running" if approve else "rejected", by, privacy.protect(note), _now(), number)).fetchone()
-        if row is None:
-            found = db.execute("SELECT status FROM approvals WHERE number = ?", (number,)).fetchone()
-            raise LookupError(f"No request #{number}" if found is None else
-                              f"Request #{number} was already decided: {found['status']}")
+    # Only one person can decide: the second finds it no longer pending.
+    if not _table().change({"number": number}, {"status": "running" if approve else "rejected", "decided_by": by,
+                                                "note": privacy.protect(note), "decided_at": _now()},
+                           only_if={"status": "pending"}):
+        found = _table().get({"number": number})
+        raise LookupError(f"No request #{number}" if found is None else
+                          f"Request #{number} was already decided: {found['status']}")
     if approve:
-        status, result = _run(_open(row), store)
-        with closing(_connect()) as db, db:
-            db.execute("UPDATE approvals SET status = ?, result = ? WHERE number = ?",
-                       (status, privacy.protect(result), number))
+        status, result = _run(_open(_table().get({"number": number})), store)
+        _table().change({"number": number}, {"status": status, "result": privacy.protect(result)})
     return next(r for r in list_approvals() if r["number"] == number)
 
 
@@ -158,7 +141,7 @@ def _run(entry: dict, store: HistoryStore | None) -> tuple[str, str]:
 def news(conversation_id: str, told: list[int]) -> tuple[str | None, list[int]]:
     """A note on requests in this conversation decided since `told`, for the agent's next turn.
     Returns (note or None, the numbers it covers)."""
-    if not using_postgres() and not db_path().exists():  # nothing was ever sent for approval
+    if not db.shared() and not db_path().exists():  # nothing was ever sent for approval
         return None, []
     rows = [r for r in list_approvals(conversation_id=conversation_id)
             if r["status"] in DECIDED and r["number"] not in told]
@@ -182,20 +165,17 @@ def news(conversation_id: str, told: list[int]) -> tuple[str | None, list[int]]:
 # --- For plugaroo data --------------------------------------------------------------------------
 
 def delete_conversation(conversation_id: str) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM approvals WHERE conversation_id = ?", (conversation_id,)).rowcount
+    return _table().remove({"conversation_id": conversation_id})
 
 
 def purge(before: datetime) -> int:
     """Delete decided requests older than `before`. Waiting ones are kept."""
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM approvals WHERE status != 'pending' AND created_at < ?",
-                          (before.astimezone(timezone.utc).isoformat(timespec="seconds"),)).rowcount
+    return _table().remove_before("created_at", before.astimezone(timezone.utc).isoformat(timespec="seconds"),
+                                  keep={"status": "pending"})
 
 
 def rewrite() -> int:
-    with closing(_connect()) as db, db:
-        count = reseal(db, "approvals", "number", MASKED_COLUMNS)
-        for number, data in db.execute("SELECT number, input FROM approvals").fetchall():
-            db.execute("UPDATE approvals SET input = ? WHERE number = ?", (privacy.seal(privacy.unseal(data)), number))
-        return count
+    count = reseal(_table(), MASKED_COLUMNS)
+    for row in _table().rows():  # input is only re-encrypted
+        _table().change({"number": row["number"]}, {"input": privacy.seal(privacy.unseal(row["input"]))})
+    return count

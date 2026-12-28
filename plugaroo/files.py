@@ -24,14 +24,14 @@ import io
 import logging
 import mimetypes
 import threading
-from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from secrets import token_hex
 
 from . import privacy
-from .db import connect, data_dir
+from .db import data_dir
+from .storage import Schema, table
 
 log = logging.getLogger(__name__)
 DB_PATH: Path | None = None  # None: data_dir() / "files.db", looked up on each use
@@ -80,14 +80,13 @@ class File:
 
 # --- Storage -------------------------------------------------------------------------------------
 
-def _connect():
-    db = connect(db_path(), rows=True)
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, conversation_id TEXT, name TEXT, media_type TEXT, "
-        "kind TEXT, size INTEGER, data TEXT, text TEXT, created_at TEXT)"
-    )
-    db.execute("CREATE INDEX IF NOT EXISTS files_conversation ON files (conversation_id)")
-    return db
+FILES = Schema("files", key=("id",), indexes=("conversation_id",),
+               fields={"id": str, "conversation_id": str, "name": str, "media_type": str, "kind": str,
+                       "size": int, "data": str, "text": str, "created_at": str})
+
+
+def _table():
+    return table(FILES, db_path())
 
 
 def save(conversation_id: str, file: File) -> dict:
@@ -97,11 +96,9 @@ def save(conversation_id: str, file: File) -> dict:
     text = None
     if file.kind == "text":  # its text version is itself
         text = file.data.decode("utf-8", errors="replace")[:MAX_TEXT]
-    with closing(_connect()) as db, db:
-        db.execute("INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                   (id, conversation_id, file.name, file.media_type, file.kind, len(file.data),
-                    privacy.seal(base64.b64encode(file.data).decode()), privacy.protect(text),
-                    datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    _table().add({"id": id, "conversation_id": conversation_id, "name": file.name, "media_type": file.media_type,
+                  "kind": file.kind, "size": len(file.data), "data": privacy.seal(base64.b64encode(file.data).decode()),
+                  "text": privacy.protect(text), "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     return reference(id, file)
 
 
@@ -110,22 +107,19 @@ def reference(id: str, file: File) -> dict:
 
 
 def load(file_id: str) -> bytes:
-    with closing(_connect()) as db:
-        row = db.execute("SELECT data FROM files WHERE id = ?", (file_id,)).fetchone()
+    row = _table().get({"id": file_id})
     if row is None:
         raise LookupError(f"File {file_id} is no longer kept (deleted or purged)")
     return base64.b64decode(privacy.unseal(row["data"]))
 
 
 def saved_text(file_id: str) -> str | None:
-    with closing(_connect()) as db:
-        row = db.execute("SELECT text FROM files WHERE id = ?", (file_id,)).fetchone()
+    row = _table().get({"id": file_id})
     return privacy.unseal(row["text"]) if row else None
 
 
 def keep_text(file_id: str, text: str) -> None:
-    with closing(_connect()) as db, db:
-        db.execute("UPDATE files SET text = ? WHERE id = ?", (privacy.protect(text[:MAX_TEXT]), file_id))
+    _table().change({"id": file_id}, {"text": privacy.protect(text[:MAX_TEXT])})
 
 
 # --- Text versions -------------------------------------------------------------------------------
@@ -171,20 +165,17 @@ def describe_prompt(ref: dict) -> str:
 # --- For plugaroo data --------------------------------------------------------------------------
 
 def delete_conversation(conversation_id: str) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM files WHERE conversation_id = ?", (conversation_id,)).rowcount
+    return _table().remove({"conversation_id": conversation_id})
 
 
 def purge(before: datetime) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM files WHERE created_at < ?",
-                          (before.astimezone(timezone.utc).isoformat(timespec="seconds"),)).rowcount
+    return _table().remove_before("created_at", before.astimezone(timezone.utc).isoformat(timespec="seconds"))
 
 
 def rewrite() -> int:
-    with closing(_connect()) as db, db:
-        rows = db.execute("SELECT id, data, text FROM files").fetchall()
-        for row in rows:
-            db.execute("UPDATE files SET data = ?, text = ? WHERE id = ?",
-                       (privacy.seal(privacy.unseal(row["data"])), privacy.protect(privacy.unseal(row["text"])), row["id"]))
-        return len(rows)
+    count = 0
+    for row in _table().rows():
+        _table().change({"id": row["id"]}, {"data": privacy.seal(privacy.unseal(row["data"])),
+                                            "text": privacy.protect(privacy.unseal(row["text"]))})
+        count += 1
+    return count

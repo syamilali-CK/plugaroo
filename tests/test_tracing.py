@@ -108,7 +108,7 @@ class TracingTest(unittest.TestCase):
     def test_a_broken_trace_store_never_breaks_the_chat(self):
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
-        with patch.object(tracing, "_connect", side_effect=OSError("disk full")):
+        with patch.object(tracing, "_table", side_effect=OSError("disk full")):
             self.assertEqual("hi", self.agent("a", ([text("hi")], "end_turn")).chat("hello").text)
 
     def test_cost_estimate(self):

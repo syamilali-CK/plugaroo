@@ -16,7 +16,7 @@ import logging
 import os
 import time
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -24,7 +24,8 @@ from pathlib import Path
 from secrets import token_hex
 
 from . import otel, privacy
-from .db import connect, data_dir, reseal
+from .db import data_dir
+from .storage import Schema, reseal, table
 
 log = logging.getLogger(__name__)
 
@@ -100,29 +101,27 @@ def span(kind: str, name: str, *, agent: str, conversation_id: str, input: str =
 TEXT_COLUMNS = ["input", "output", "error"]  # customer text: masked and encrypted
 
 
-def _connect():
-    db = connect(db_path(), rows=True)
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS spans (id TEXT PRIMARY KEY, trace_id TEXT, parent_id TEXT, kind TEXT, "
-        "name TEXT, agent TEXT, conversation_id TEXT, input TEXT, output TEXT, error TEXT, input_tokens INTEGER, "
-        "cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER, started_at REAL, "
-        "duration_ms INTEGER)"
-    )
-    db.execute("CREATE INDEX IF NOT EXISTS spans_trace ON spans (trace_id)")
-    return db
+SPANS = Schema(
+    "spans", key=("id",), indexes=("trace_id", "conversation_id"),
+    fields={"id": str, "trace_id": str, "parent_id": str, "kind": str, "name": str, "agent": str,
+            "conversation_id": str, "input": str, "output": str, "error": str, "input_tokens": int,
+            "cache_read_tokens": int, "cache_write_tokens": int, "output_tokens": int, "started_at": float,
+            "duration_ms": int})
+
+
+def _table():
+    return table(SPANS, db_path())
 
 
 def _save(s: Span) -> None:
     if not enabled():
         return
     try:
-        with closing(_connect()) as db, db:
-            db.execute(
-                "INSERT INTO spans VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (s.id, s.trace_id, s.parent_id, s.kind, s.name, s.agent, s.conversation_id, _protect(s.input),
-                 _protect(s.output), _protect(s.error), s.input_tokens, s.cache_read_tokens,
-                 s.cache_write_tokens, s.output_tokens, s.started_at, s.duration_ms),
-            )
+        _table().add({"id": s.id, "trace_id": s.trace_id, "parent_id": s.parent_id, "kind": s.kind, "name": s.name,
+                      "agent": s.agent, "conversation_id": s.conversation_id, "input": _protect(s.input),
+                      "output": _protect(s.output), "error": _protect(s.error), "input_tokens": s.input_tokens,
+                      "cache_read_tokens": s.cache_read_tokens, "cache_write_tokens": s.cache_write_tokens,
+                      "output_tokens": s.output_tokens, "started_at": s.started_at, "duration_ms": s.duration_ms})
     except Exception:
         log.exception("Could not save trace span")
 
@@ -139,39 +138,33 @@ def _open(row) -> dict:
 
 
 def load_trace(trace_id: str) -> list[dict]:
-    with closing(_connect()) as db:
-        rows = db.execute("SELECT * FROM spans WHERE trace_id = ? ORDER BY started_at", (trace_id,)).fetchall()
-    return [_open(r) for r in rows]
+    return [_open(r) for r in _table().find({"trace_id": trace_id}, order=("started_at",))]
 
 
 def delete_conversation(conversation_id: str) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM spans WHERE conversation_id = ?", (conversation_id,)).rowcount
+    return _table().remove({"conversation_id": conversation_id})
 
 
 def purge(before: datetime) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM spans WHERE started_at < ?", (before.timestamp(),)).rowcount
+    return _table().remove_before("started_at", before.timestamp())
 
 
 def rewrite() -> int:
-    with closing(_connect()) as db, db:
-        return reseal(db, "spans", "id", TEXT_COLUMNS)
+    return reseal(_table(), TEXT_COLUMNS)
 
 
 def recent_traces(limit: int = 20, conversation_id: str | None = None) -> list[dict]:
     """The first step of each trace, newest first, with the trace's totals."""
-    sql = (
-        "SELECT root.*, t.model_calls, t.in_tokens, t.read_tokens, t.write_tokens, t.out_tokens FROM spans root "
-        "JOIN (SELECT trace_id, SUM(CASE WHEN kind = 'model' THEN 1 ELSE 0 END) AS model_calls, SUM(input_tokens) AS in_tokens, "
-        "SUM(cache_read_tokens) AS read_tokens, SUM(cache_write_tokens) AS write_tokens, "
-        "SUM(output_tokens) AS out_tokens FROM spans GROUP BY trace_id) t ON t.trace_id = root.trace_id "
-        "WHERE root.parent_id IS NULL" + (" AND root.conversation_id = ?" if conversation_id else "")
-        + " ORDER BY root.started_at DESC LIMIT ?"
-    )
-    with closing(_connect()) as db:
-        rows = db.execute(sql, (conversation_id, limit) if conversation_id else (limit,)).fetchall()
-    return [_open(r) for r in rows]
+    where = {"parent_id": None, **({"conversation_id": conversation_id} if conversation_id else {})}
+    found = []
+    for root in _table().find(where, order=("started_at",), newest_first=True, limit=limit):
+        spans = _table().find({"trace_id": root["trace_id"]}, fields=("kind", "input_tokens", "cache_read_tokens",
+                                                                      "cache_write_tokens", "output_tokens"))
+        found.append({**_open(root), "model_calls": sum(s["kind"] == "model" for s in spans),
+                      **{name: sum(s[f] or 0 for s in spans) for name, f in (
+                          ("in_tokens", "input_tokens"), ("read_tokens", "cache_read_tokens"),
+                          ("write_tokens", "cache_write_tokens"), ("out_tokens", "output_tokens"))}})
+    return found
 
 
 # --- Totals --------------------------------------------------------------------------------------

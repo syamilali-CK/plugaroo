@@ -113,8 +113,9 @@ MCP tools (`plugaroo/mcp.py`, needs `pip install "plugaroo[mcp]"`):
 | `AGENT_DATA_KEY` | Encryption key(s), newest first, comma-separated (`plugaroo data new-key`) |
 | `AGENT_RETENTION_DAYS` | Default for `plugaroo data purge` |
 | `AGENT_DATA_DIR` | Where every store keeps its SQLite files (default `data/`) |
-| `AGENT_DATABASE_URL` | `postgresql://...`: keep everything in one Postgres database instead (needs `plugaroo[postgres]`) |
+| `AGENT_DATABASE_URL` | Unset: SQLite. `postgresql://...`: one Postgres database (needs `plugaroo[postgres]`). `dynamodb://REGION/PREFIX`: DynamoDB tables `PREFIX_*` |
 | `AGENT_DATABASE_SCHEMA`, `AGENT_DATABASE_POOL` | Postgres schema (default `public`) and connections per server (default 10) |
+| `AGENT_DYNAMODB_ENDPOINT` | Another DynamoDB endpoint, e.g. DynamoDB Local for tests |
 | `AGENT_TRACING` | `off` to stop tracing |
 | `AGENT_PRICE_INPUT`, `AGENT_PRICE_OUTPUT` | Prices per million tokens, to show costs in traces |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` | OpenTelemetry export |

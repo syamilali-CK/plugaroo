@@ -42,3 +42,23 @@ jobs:
           python-version: "3.13"
       - run: pip install -e ".[mcp,otel,postgres]"
       - run: python -m unittest discover -s tests
+
+  dynamodb:
+    # The whole suite again, with every store in DynamoDB (AWS's DynamoDB Local; no AWS account).
+    runs-on: ubuntu-latest
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local
+        ports: ["8000:8000"]
+    env:
+      AGENT_DATABASE_URL: dynamodb://us-east-1/ci
+      AGENT_DYNAMODB_ENDPOINT: http://localhost:8000
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[mcp,otel]"
+      - run: python -m unittest discover -s tests

@@ -236,8 +236,9 @@ class ConcurrencyTest(Base):
                           500, name="boss", team=team, task_list=False, store=self.store)
         with self.assertRaises(anthropic.InternalServerError):
             boss.chat("Refund me and fix the app")
-        (start_1, end_1), (start_2, end_2) = self.raw(
-            "traces.db", "SELECT started_at, started_at + duration_ms / 1000.0 FROM spans WHERE kind = 'tool'")
+        (start_1, end_1), (start_2, end_2) = [(s["started_at"], s["started_at"] + s["duration_ms"] / 1000)
+                                              for t in tracing.recent_traces() for s in tracing.load_trace(t["trace_id"])
+                                              if s["kind"] == "tool"]
         self.assertLess(max(start_1, start_2), min(end_1, end_2))  # both specialists worked at the same time
         self.assertEqual([], self.raw("history.db", "SELECT agent FROM conversations"))  # both forgotten
 

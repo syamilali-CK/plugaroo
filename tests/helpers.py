@@ -3,6 +3,7 @@ and the example project (examples/support-team) on the import path."""
 
 import json
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -32,9 +33,9 @@ from plugaroo.privacy import new_key
 
 db_module = db  # Base.raw() takes a parameter named db
 
-if db.using_postgres():
-    # Run against Postgres (AGENT_DATABASE_URL set): every test folder gets its own schema, so tests
-    # never see each other's rows, the way each test gets its own SQLite files.
+if db.shared():
+    # Run against Postgres or DynamoDB (AGENT_DATABASE_URL set): every test folder gets its own
+    # schema or table names, so tests never see each other's rows, as with their own SQLite files.
     import hashlib
 
     db.schema = lambda path: "t_" + hashlib.sha1(str(Path(path).resolve().parent).encode()).hexdigest()[:16]
@@ -162,11 +163,18 @@ class Base(unittest.TestCase):
         self.addCleanup(target.stop)
 
     def raw(self, db, sql):
-        if db_module.using_postgres():
-            with closing(db_module.connect(self.folder / db)) as connection:
-                return [tuple(row) for row in connection.execute(sql).fetchall()]
-        with closing(sqlite3.connect(self.folder / db)) as connection:
-            return connection.execute(sql).fetchall()
+        """Fields as saved (encrypted), in any database: `SELECT a, b FROM table`."""
+        if not db_module.shared():
+            with closing(sqlite3.connect(self.folder / db)) as connection:
+                return connection.execute(sql).fetchall()
+        from plugaroo import approvals, files, history, tasks, tracing
+        from plugaroo.storage import table
+
+        fields, name = re.fullmatch(r"SELECT (.+) FROM (\w+)", sql).groups()
+        schema = {s.name: s for s in (history.CONVERSATIONS, tasks.TASKS, approvals.APPROVALS, files.FILES,
+                                      tracing.SPANS)}[name]
+        fields = tuple(f.strip() for f in fields.split(","))
+        return [tuple(r[f] for f in fields) for r in table(schema, self.folder / db).find(fields=fields)]
 
 
 class FakeAgent:

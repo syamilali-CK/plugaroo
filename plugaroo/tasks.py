@@ -12,7 +12,6 @@ same conversation, they keep separate lists. Show them all with: plugaroo tasks
 from __future__ import annotations
 
 from collections.abc import Iterable
-from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -20,8 +19,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import privacy
-from .db import connect, data_dir, reseal
+from .db import data_dir
 from .history import History
+from .storage import Schema, reseal, table
 from .tools import Tool, ToolError
 
 DB_PATH: Path | None = None  # None: data_dir() / "tasks.db", looked up on each use
@@ -39,13 +39,13 @@ Status = Literal["open", "done", "failed"]
 TEXT_COLUMNS = ["title", "note"]  # may hold customer details: masked and encrypted
 
 
-def _connect():
-    db = connect(db_path(), rows=True)
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, conversation_id TEXT, owner TEXT, title TEXT, "
-        "assignee TEXT, status TEXT, note TEXT, created_at TEXT, updated_at TEXT)"
-    )
-    return db
+TASKS = Schema("tasks", key=("id",), numbered=True, indexes=("conversation_id",),
+                fields={"id": int, "conversation_id": str, "owner": str, "title": str, "assignee": str,
+                        "status": str, "note": str, "created_at": str, "updated_at": str})
+
+
+def _table():
+    return table(TASKS, db_path())
 
 
 def _now() -> str:
@@ -53,53 +53,33 @@ def _now() -> str:
 
 
 def save_task(conversation_id: str, owner: str, title: str, assignee: str) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute(
-            "INSERT INTO tasks (conversation_id, owner, title, assignee, status, note, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, 'open', '', ?, ?) RETURNING id",
-            (conversation_id, owner, privacy.protect(title), assignee, _now(), _now()),
-        ).fetchone()["id"]
+    return _table().add_numbered({"conversation_id": conversation_id, "owner": owner, "title": privacy.protect(title),
+                                  "assignee": assignee, "status": "open", "note": "", "created_at": _now(),
+                                  "updated_at": _now()})
 
 
 def change_task(conversation_id: str, owner: str, task_id: int, status: Status, note: str) -> bool:
     """Returns False if the task isn't in this owner's list for this conversation."""
-    with closing(_connect()) as db, db:
-        changed = db.execute(
-            "UPDATE tasks SET status = ?, note = ?, updated_at = ? WHERE id = ? AND conversation_id = ? AND owner = ?",
-            (status, privacy.protect(note), _now(), task_id, conversation_id, owner),
-        ).rowcount
-    return changed == 1
+    return _table().change({"id": task_id}, {"status": status, "note": privacy.protect(note), "updated_at": _now()},
+                           only_if={"conversation_id": conversation_id, "owner": owner})
 
 
 def find_tasks(conversation_id: str | None = None, owner: str | None = None) -> list[dict]:
     """Tasks filtered by conversation and owner; leave both out for every task."""
-    where, values = [], []
-    if conversation_id is not None:
-        where.append("conversation_id = ?")
-        values.append(conversation_id)
-    if owner is not None:
-        where.append("owner = ?")
-        values.append(owner)
-    sql = "SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id"
-    with closing(_connect()) as db:
-        rows = db.execute(sql, values).fetchall()
-    return [{**dict(r), **{c: privacy.unseal(r[c]) for c in TEXT_COLUMNS}} for r in rows]
+    where = {k: v for k, v in (("conversation_id", conversation_id), ("owner", owner)) if v is not None}
+    return [{**r, **{c: privacy.unseal(r[c]) for c in TEXT_COLUMNS}} for r in _table().find(where, order=("id",))]
 
 
 def delete_conversation(conversation_id: str) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM tasks WHERE conversation_id = ?", (conversation_id,)).rowcount
+    return _table().remove({"conversation_id": conversation_id})
 
 
 def purge(before: datetime) -> int:
-    with closing(_connect()) as db, db:
-        return db.execute("DELETE FROM tasks WHERE updated_at < ?",
-                          (before.astimezone(timezone.utc).isoformat(timespec="seconds"),)).rowcount
+    return _table().remove_before("updated_at", before.astimezone(timezone.utc).isoformat(timespec="seconds"))
 
 
 def rewrite() -> int:
-    with closing(_connect()) as db, db:
-        return reseal(db, "tasks", "id", TEXT_COLUMNS)
+    return reseal(_table(), TEXT_COLUMNS)
 
 
 def reminder(conversation_id: str, owner: str) -> str | None:

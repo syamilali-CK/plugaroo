@@ -167,21 +167,25 @@ async def chat(conversation_id: str, message: str):
 One server handles a few hundred conversations at once this way. Add auth, HTTPS and rate limits
 before it faces the internet.
 
-## One server or many: SQLite or Postgres
+## Where data is kept: SQLite, Postgres or DynamoDB
 
 By default everything is saved in SQLite files in `data/`: nothing to install, right for a laptop
-or one server. To run several servers (more traffic, or no downtime when one fails), or on a host
-that wipes its disk on restart, point them all at one Postgres database:
+or one server. To run several servers (more traffic, or no downtime when one fails), on a host
+that wipes its disk on restart, or on AWS Lambda, set one line in `.env`:
 
-```
-pip install "plugaroo[postgres]"
-AGENT_DATABASE_URL=postgresql://user:password@host:5432/dbname    # in .env
-```
+| `AGENT_DATABASE_URL` | Database |
+|---|---|
+| (not set) | SQLite files in `data/` |
+| `postgresql://user:password@host:5432/dbname` | Postgres: RDS, Aurora, Cloud SQL, Supabase... (`pip install "plugaroo[postgres]"`) |
+| `dynamodb://ap-southeast-1/mybot` | DynamoDB: tables `mybot_conversations`, `mybot_tasks`... (AWS credentials as usual) |
 
 Nothing else changes: agents, tools and commands work the same, tables are created on first use,
 and two servers never answer the same chat at once (they take turns through the database).
-Encryption, masking and `plugaroo data` work on both.
+Encryption, masking and `plugaroo data` work on all three. On DynamoDB, values over its 400 KB
+item limit (long chats, PDFs) are split into pieces automatically. The IAM role needs
+`dynamodb:CreateTable` once (or create the tables yourself), then read and write on `mybot_*`.
 
+Another database: write one class with eight operations (`plugaroo/storage/`), nothing else.
 
 ## Seeing what happened
 
