@@ -41,6 +41,16 @@ def enabled() -> bool:
     return os.getenv("AGENT_TRACING", "on").strip().lower() not in ("off", "0", "false", "no")
 
 
+_CLOCK_OFFSET = time.time() - time.perf_counter()
+
+
+def now() -> float:
+    """The time as a Unix timestamp, to the microsecond. time.time() alone only ticks every ~15 ms
+    on Windows before Python 3.13, so a span and its first child could get the same start time and
+    show in the wrong order."""
+    return _CLOCK_OFFSET + time.perf_counter()
+
+
 @dataclass
 class Span:
     kind: str  # "agent", "model", "tool" or "hook"
@@ -57,7 +67,7 @@ class Span:
     id: str = field(default_factory=lambda: token_hex(6))
     trace_id: str = ""
     parent_id: str | None = None
-    started_at: float = field(default_factory=time.time)
+    started_at: float = field(default_factory=lambda: now())
     duration_ms: int = 0
     provider: str = ""  # model calls: e.g. "bedrock", "claude", "openai", "gemini", "deepseek" (sent to OpenTelemetry, not saved here)
 
