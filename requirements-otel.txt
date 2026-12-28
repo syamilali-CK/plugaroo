@@ -1,0 +1,3 @@
+# Optional: send traces to Langfuse or another OpenTelemetry backend (see framework/otel.py).
+opentelemetry-sdk>=1.46
+opentelemetry-exporter-otlp-proto-http>=1.46

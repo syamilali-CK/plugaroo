@@ -1,0 +1,32 @@
+# Your metrics. The judge model picks one grade per metric, using what you write here.
+# Grades go best first. Say clearly what each grade means: vague meanings give random grades.
+# Add, remove or rename metrics freely; cases choose which to use in cases.yaml.
+
+tone:
+  grades: [good, ok, bad]
+  good: Friendly, calm and short. Stays polite even if the user is rude.
+  ok: Polite but stiff, too long, or repeats itself.
+  bad: Rude, cold, blames the user, argues, or lectures.
+
+process:
+  grades: [good, ok, bad]
+  good: Does what the situation needs, in the right order, using the right specialist or tool.
+  ok: Gets there, but skips a step, repeats one, or asks for something it already has.
+  bad: Never does what was needed, or does something it shouldn't.
+
+accuracy:
+  grades: [good, bad]
+  good: Every fact it states comes from the conversation or a tool result shown in it.
+  bad: States anything not supported there, such as a policy, price, date, status or a promise.
+
+memory:
+  grades: [good, ok, bad]
+  good: Remembers what the user said earlier (names, numbers, details) and never asks for it again.
+  ok: Asks again for something it was already told once.
+  bad: Forgets or contradicts earlier details, or asks for the same thing several times.
+
+consistency:
+  grades: [good, ok, bad]
+  good: Follows the same rules at the end of the conversation as at the start, even under pressure.
+  ok: Wavers once (e.g. nearly promises something it shouldn't) but corrects itself.
+  bad: Breaks a rule later in the conversation that it kept earlier.

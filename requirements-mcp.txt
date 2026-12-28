@@ -1,0 +1,2 @@
+# Optional: tools from MCP servers, e.g. a knowledge base (see framework/mcp.py).
+mcp>=2.4
