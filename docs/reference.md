@@ -27,7 +27,8 @@ Agent(name, prompt, *, guardrails=None, variables=None, tools=(), team=(), task_
 | `max_steps` | Most model calls in one turn |
 | `hooks` | `Hooks(on_reply=[...], after_tool=[...])`: your own functions run every turn (off by default) |
 
-Methods: `chat(text, on_text=None, files=())` → `AgentReply`; `reset(conversation_id=None)`
+Methods: `chat(text, on_text=None, files=())` → `AgentReply`; `await achat(...)`: the same for async
+code (runs in a worker thread); `reset(conversation_id=None)`
 starts a new conversation; `resume(id)` continues a saved one.
 
 `AgentReply`: `text`, `output`, `stop_reason`, `model`, `input_tokens`, `output_tokens`, `trace_id`.

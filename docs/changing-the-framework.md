@@ -103,6 +103,7 @@ conversations only.
 | `test_tracing.py`, `test_otel.py` | Tracing and export |
 | `test_mcp.py` (+ `mcp_test_server.py`) | MCP tools over stdio and HTTP |
 | `test_hooks.py` | Hooks: order, contracts, failures, tracing |
+| `test_async.py` | `achat()`: same as `chat()`, doesn't block the event loop |
 | `test_deepseek.py` | The DeepSeek provider |
 | `test_providers.py` | The claude, openai and gemini providers, and default models |
 | `test_evals.py`, `test_judge_check.py`, `test_diagram.py` | Evals, judge check, diagrams |

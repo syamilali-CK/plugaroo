@@ -138,6 +138,35 @@ final reply and every tool result: replace terms, mask data, clean MCP results. 
 out, so they chain. Off by default; see
 [building agents](docs/building-agents.md#your-own-functions-on-every-turn-hooks-optional).
 
+## In a web app (async)
+
+In async code (FastAPI, aiohttp, a bot framework) use `await agent.achat(...)`, never `agent.chat()`:
+`chat()` would freeze the whole server until the model answers. `achat()` runs the same turn in a
+worker thread, so other requests carry on. Build one agent per conversation, per request:
+
+```python
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from plugaroo import HistoryStore
+from agents.main.agent import build
+
+load_dotenv()  # the library never reads .env itself
+app, store = FastAPI(), HistoryStore("data/history.db")
+
+@app.post("/chat/{conversation_id}")
+async def chat(conversation_id: str, message: str):
+    agent = build(store)
+    if store.revision(conversation_id, agent.name) is not None:  # a saved chat
+        agent.resume(conversation_id)
+    else:
+        agent.reset(conversation_id)
+    reply = await agent.achat(message)
+    return {"reply": reply.text}
+```
+
+One server handles a few hundred conversations at once this way. Add auth, HTTPS and rate limits
+before it faces the internet.
+
 ## Seeing what happened
 
 - `plugaroo trace`: every agent, model call and tool call per message, with tokens and time.

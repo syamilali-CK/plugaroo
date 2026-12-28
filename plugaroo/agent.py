@@ -7,6 +7,7 @@ conversation take turns, and the second continues from what the first saved.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextvars
 import json
@@ -186,6 +187,14 @@ class Agent:
         if on_text and reply.text:
             on_text(reply.text)
         return reply
+
+    async def achat(self, user_input: str | BaseModel, on_text: OnText | None = None,
+                    files: Sequence[File | dict] = ()) -> AgentReply:
+        """chat() for async code (FastAPI, aiohttp, a bot framework): `await agent.achat(...)`.
+        The turn runs in a worker thread, so the event loop keeps serving other requests while the
+        model thinks. Same arguments, result and behaviour as chat(); on_text is called from that
+        thread. Use one Agent per conversation at a time, as with chat()."""
+        return await asyncio.to_thread(self.chat, user_input, on_text, files)
 
     def _catch_up(self) -> None:
         """If another Agent saved this conversation since this one loaded it (e.g. two messages for
